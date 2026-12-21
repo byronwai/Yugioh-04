@@ -225,18 +225,20 @@ test('Player view properly masks opponent hand & face-down cards (anti-cheat)', 
   assert.equal(v0.players[1].hand.every((c) => c.hidden && !c.cardId), true);
 });
 
-test('Full AI vs AI stress test: 20 complete 04 Format duels finish cleanly with zero softlocks', () => {
+test('Full AI vs AI stress test across all 3 difficulties (novice/duelist/master): 24 complete duels finish cleanly', () => {
+  const tiers = ['novice', 'duelist', 'master'];
   let wins0 = 0, wins1 = 0, draws = 0;
-  for (let g = 0; g < 20; g++) {
+  for (let g = 0; g < 24; g++) {
     const s = createDuelState();
+    const d0 = tiers[g % 3];
+    const d1 = tiers[(g + 1) % 3];
     let steps = 0;
     while (s.winner === null && steps < 900) {
       const actor = s.pending ? s.pending.player : s.turnPlayer;
-      const act = chooseAiAction(s, actor, 'pro');
+      const act = chooseAiAction(s, actor, actor === 0 ? d0 : d1);
       assert.ok(act, `AI returned null action at step ${steps}`);
       const r = applyAction(s, actor, act);
       assert.equal(r.ok, true, `AI illegal action ${JSON.stringify(act)} -> ${r.error}`);
-      // Verify JSON serialization roundtrip on every 50th step (Cloudflare DO safety)
       if (steps % 50 === 0) {
         const cloned = JSON.parse(JSON.stringify(s));
         assert.equal(cloned.turn, s.turn);
@@ -248,7 +250,7 @@ test('Full AI vs AI stress test: 20 complete 04 Format duels finish cleanly with
     else if (s.winner === 1) wins1++;
     else draws++;
   }
-  console.log(`    (20 AI mirror duels: P1=${wins0}, P2=${wins1}, Draw=${draws})`);
+  console.log(`    (24 multi-tier AI duels: P1=${wins0}, P2=${wins1}, Draw=${draws})`);
 });
 
 console.log(`\nAll ${passed} tests passed!`);

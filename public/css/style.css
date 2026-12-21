@@ -1,28 +1,27 @@
 /* ==========================================================================
-   YU-GI-OH! 04 FORMAT — MASTER DUEL INSPIRED 3D ARENA & MOBILE/DESKTOP UI
+   YU-GI-OH! 04 FORMAT — MODERN MASTER DUEL 3D ARENA & AUTHENTIC CARD UI
+   Zero AI-slop emojis · Real Konami Art + Dynamic ZH/EN/JA Card Faces · 60fps Canvas VFX
    ========================================================================== */
 
 :root {
-  --bg-void: #040711;
-  --bg-cosmos: #081126;
-  --panel-dark: rgba(8, 14, 30, 0.92);
-  --panel-glass: rgba(11, 20, 42, 0.84);
-  --cyan: #38d6ff;
-  --cyan-deep: #0c4d78;
-  --cyan-glow: rgba(56, 214, 255, 0.45);
-  --gold: #f0c966;
-  --gold-deep: #9c7422;
-  --gold-glow: rgba(240, 201, 102, 0.48);
-  --crimson: #ff4757;
-  --crimson-deep: #7a1423;
-  --crimson-glow: rgba(255, 71, 87, 0.45);
-  --emerald: #2ee59d;
-  --violet: #a96eff;
-  --text: #eef4ff;
-  --text-dim: #8da0c4;
-  --line-blue: rgba(56, 214, 255, 0.34);
-  --line-red: rgba(255, 71, 87, 0.34);
-  --line-gold: rgba(240, 201, 102, 0.42);
+  --bg-void: #03060f;
+  --bg-deep: #070e22;
+  --glass-1: rgba(9, 17, 38, 0.84);
+  --glass-2: rgba(14, 26, 56, 0.92);
+  --cyan: #38dcff;
+  --cyan-glow: rgba(56, 220, 255, 0.45);
+  --gold: #f4cc62;
+  --gold-deep: #a3781f;
+  --gold-glow: rgba(244, 204, 98, 0.48);
+  --crimson: #ff475e;
+  --crimson-glow: rgba(255, 71, 94, 0.48);
+  --emerald: #2de8a0;
+  --violet: #b070ff;
+  --text: #f0f5ff;
+  --text-dim: #8ca0c6;
+  --border-cyan: rgba(56, 220, 255, 0.28);
+  --border-gold: rgba(244, 204, 98, 0.38);
+  --border-red: rgba(255, 71, 94, 0.34);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
@@ -38,261 +37,641 @@ html, body {
   padding: 0;
   width: 100%;
   height: 100%;
-  background:
-    radial-gradient(ellipse 80% 55% at 50% 45%, #0f214a 0%, #060d1f 55%, #03050c 100%);
+  background: radial-gradient(ellipse 90% 65% at 50% 38%, #0e2048 0%, #050b1c 56%, #02040b 100%);
   color: var(--text);
   font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, "Noto Sans TC", "Noto Sans JP", "PingFang TC", "Hiragino Sans", sans-serif;
   overflow: hidden;
   touch-action: manipulation;
 }
 
+#vfx-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 40;
+}
+
 #app {
+  position: relative;
+  z-index: 10;
   width: 100%;
   height: 100dvh;
-  position: relative;
   overflow: hidden;
   padding-top: var(--safe-top);
   padding-bottom: var(--safe-bottom);
 }
 
-/* Subtle animated cyber-arena ambient grid behind everything */
-.arena-bg-fx {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  background-image:
-    radial-gradient(circle at 18% 20%, rgba(56, 214, 255, 0.08), transparent 36%),
-    radial-gradient(circle at 82% 78%, rgba(240, 201, 102, 0.08), transparent 38%),
-    linear-gradient(rgba(56, 214, 255, 0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(56, 214, 255, 0.03) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 42px 42px, 42px 42px;
+.g-ico {
+  width: 15px;
+  height: 15px;
+  display: inline-block;
+  vertical-align: middle;
+  flex-shrink: 0;
 }
 
 /* ==========================================================================
-   MASTER DUEL MAIN MENU SCREEN
+   AUTHENTIC DYNAMIC MULTILINGUAL YU-GI-OH! CARD COMPONENT
+   Real Konami Cropped Artwork + Classic OCG/TCG Frame + Live ZH/EN/JA Text!
    ========================================================================== */
-.menu-screen {
+.ygo-card {
   position: relative;
-  z-index: 2;
   width: 100%;
-  max-width: 560px;
   height: 100%;
-  margin: 0 auto;
-  overflow-y: auto;
-  padding: 14px 16px 28px;
+  border-radius: 4px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  overflow: hidden;
+  border: 2px solid #222630;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+  color: #14110e;
+  font-family: "Noto Serif TC", "Noto Serif JP", Georgia, "Segoe UI", serif;
+}
+
+/* Authentic Card Frame Palettes */
+.ygo-card.frame-monster {
+  background: linear-gradient(155deg, #d78a47 0%, #b56527 48%, #8f4917 100%);
+}
+.ygo-card.frame-spell {
+  background: linear-gradient(155deg, #27a783 0%, #157a5e 52%, #0c523e 100%);
+}
+.ygo-card.frame-trap {
+  background: linear-gradient(155deg, #c23c89 0%, #922364 52%, #631342 100%);
+}
+.ygo-card.frame-token {
+  background: linear-gradient(155deg, #9da8b5 0%, #717c8a 55%, #4f5864 100%);
+}
+
+.ygo-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  background: linear-gradient(180deg, rgba(255, 250, 238, 0.88), rgba(226, 212, 184, 0.78));
+  border: 1px solid rgba(30, 22, 12, 0.45);
+  border-radius: 2px;
+  margin: 3% 3.5% 1.5%;
+  padding: 1.5% 3%;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+.frame-spell .ygo-head,
+.frame-trap .ygo-head {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(0, 0, 0, 0.22));
+  border-color: rgba(255, 255, 255, 0.35);
+  color: #ffffff;
+}
+
+.ygo-title {
+  font-weight: 900;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.1;
+  flex: 1;
+  min-width: 0;
+}
+
+.ygo-attr {
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 900;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  flex-shrink: 0;
+  font-family: "Segoe UI", "Noto Sans TC", "Noto Sans JP", sans-serif;
+}
+.attr-light { background: radial-gradient(circle at 30% 30%, #fff199, #c49212); color: #2b1d02; text-shadow: none; }
+.attr-dark { background: radial-gradient(circle at 30% 30%, #c078ff, #4c1778); }
+.attr-earth { background: radial-gradient(circle at 30% 30%, #e09f5e, #6e3d12); }
+.attr-water { background: radial-gradient(circle at 30% 30%, #6ce0ff, #0f6294); }
+.attr-spell { background: radial-gradient(circle at 30% 30%, #44e6b8, #0c6b50); }
+.attr-trap { background: radial-gradient(circle at 30% 30%, #ff70bf, #7a144e); }
+
+/* Stars / Spell-Trap Type Ribbon */
+.ygo-stars {
+  display: flex;
+  justify-content: flex-end;
+  gap: 1.5px;
+  padding: 0 5% 1.5%;
+}
+.ygo-star {
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff7a8 15%, #e63926 70%, #8f1408 100%);
+  border: 0.5px solid #ffd56b;
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.6);
+}
+.ygo-st-type {
+  text-align: right;
+  padding: 0 5% 1.5%;
+  font-weight: 900;
+  color: #f7f4e8;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+  font-family: "Segoe UI", "Noto Sans TC", "Noto Sans JP", sans-serif;
+}
+
+/* Official Konami Artwork Window */
+.ygo-art-frame {
+  position: relative;
+  margin: 0 5.5%;
+  aspect-ratio: 1 / 1;
+  border: 2px solid #594a36;
+  box-shadow: inset 0 0 0 1px rgba(244, 204, 98, 0.45), 0 2px 5px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+  background: #0d1220;
+  flex-shrink: 0;
+}
+
+.ygo-art-img,
+.ygo-back-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Holographic Diagonal Foil Sweep Animation */
+.ygo-foil-sheen {
+  position: absolute;
+  inset: -40%;
+  background: linear-gradient(
+    115deg,
+    transparent 35%,
+    rgba(255, 255, 255, 0.14) 46%,
+    rgba(244, 204, 98, 0.28) 50%,
+    rgba(56, 220, 255, 0.18) 54%,
+    transparent 65%
+  );
+  transform: translateX(-85%);
+  animation: foilSweep 4.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes foilSweep {
+  0%, 58% { transform: translateX(-85%); }
+  100% { transform: translateX(95%); }
+}
+
+/* Authentic Parchment Effect Description Box */
+.ygo-textbox {
+  flex: 1;
+  min-height: 0;
+  margin: 2.5% 4% 3.5%;
+  padding: 2.5% 3.5%;
+  background: linear-gradient(180deg, #f3e8d2, #e6d5b5);
+  border: 1.5px solid #966335;
+  border-radius: 1.5px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  font-family: "Segoe UI", "Noto Sans TC", "Noto Sans JP", sans-serif;
+}
+.frame-spell .ygo-textbox { border-color: #0e664d; background: linear-gradient(180deg, #eef6f0, #d8eae0); }
+.frame-trap .ygo-textbox { border-color: #7d1e54; background: linear-gradient(180deg, #f7ebf2, #ead5e2); }
+
+.ygo-race-line {
+  font-weight: 900;
+  color: #1c150e;
+  border-bottom: 1px solid rgba(30, 20, 10, 0.18);
+  padding-bottom: 2px;
+  margin-bottom: 2px;
+}
+
+.ygo-stats {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  border-top: 1px solid rgba(25, 18, 10, 0.45);
+  padding-top: 1.5px;
+  margin-top: 2px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: #110d08;
+}
+
+/* Variant Sizing: FIELD */
+.ygo-field .ygo-head { margin: 2% 2.5% 2%; padding: 1.5% 3%; }
+.ygo-field .ygo-title { font-size: 7.5px; }
+.ygo-field .ygo-attr { width: 11px; height: 11px; font-size: 6.5px; }
+.ygo-field .ygo-art-frame { flex: 1; aspect-ratio: auto; margin: 0 3% 3%; border-width: 1.5px; }
+
+/* Variant Sizing: HAND / PICKER */
+.ygo-hand .ygo-title { font-size: 8px; }
+.ygo-hand .ygo-attr { width: 12px; height: 12px; font-size: 7px; }
+.ygo-hand .ygo-star { width: 5.5px; height: 5.5px; }
+.ygo-hand .ygo-st-type { font-size: 6.5px; }
+.ygo-hand .ygo-textbox { padding: 2% 3%; }
+.ygo-hand .ygo-desc-mini {
+  font-size: 5.8px;
+  line-height: 1.18;
+  color: #1f1912;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ygo-hand .ygo-stats { font-size: 6.5px; gap: 4px; }
+
+/* Variant Sizing: FULL (Inspector / Modal / Showcase) */
+.ygo-full { border-width: 3px; border-radius: 7px; }
+.ygo-full .ygo-head { padding: 4px 7px; margin: 6px 7px 3px; }
+.ygo-full .ygo-title { font-size: 12.5px; }
+.ygo-full .ygo-attr { width: 20px; height: 20px; font-size: 11px; }
+.ygo-full .ygo-stars { padding: 0 10px 4px; gap: 2.5px; }
+.ygo-full .ygo-star { width: 11px; height: 11px; }
+.ygo-full .ygo-st-type { font-size: 10px; padding: 0 10px 4px; }
+.ygo-full .ygo-art-frame { margin: 0 11px; border-width: 2.5px; }
+.ygo-full .ygo-textbox { margin: 6px 8px 7px; padding: 6px 7px; }
+.ygo-full .ygo-race-line { font-size: 10px; }
+.ygo-full .ygo-desc-full {
+  flex: 1;
+  overflow-y: auto;
+  font-size: 10px;
+  line-height: 1.38;
+  color: #1a140d;
+  white-space: pre-line;
+  scrollbar-width: thin;
+}
+.ygo-full .ygo-stats { font-size: 10.5px; }
+
+.ygo-thumb .ygo-art-frame { margin: 2px; flex: 1; aspect-ratio: auto; border-width: 1px; }
+
+/* ==========================================================================
+   MODERN GAME TITLE HUB (ZERO AI-SLOP STACKED BOXES!)
+   ========================================================================== */
+.lobby-shell {
+  position: relative;
+  width: 100%;
+  max-width: 960px;
+  height: 100%;
+  margin: 0 auto;
+  padding: 12px 16px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
   scrollbar-width: none;
 }
-.menu-screen::-webkit-scrollbar { display: none; }
+.lobby-shell::-webkit-scrollbar { display: none; }
 
-.menu-topbar {
+.lobby-nav {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(56, 220, 255, 0.16);
 }
 
-.lang-switcher {
+.brand-mark {
   display: inline-flex;
-  background: rgba(5, 10, 24, 0.8);
-  border: 1px solid var(--line-blue);
-  border-radius: 4px;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 1.6px;
+  color: #fff;
+  text-transform: uppercase;
+}
+.brand-prism {
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+  background: linear-gradient(135deg, var(--gold), #a37117);
+  color: #140d02;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 14px var(--gold-glow);
+}
+
+.lang-pill {
+  display: inline-flex;
+  background: rgba(4, 9, 22, 0.85);
+  border: 1px solid var(--border-cyan);
+  border-radius: 5px;
   padding: 2px;
   gap: 2px;
-  transform: skewX(-8deg);
 }
 
 .lang-btn {
   border: none;
   background: transparent;
   color: var(--text-dim);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 800;
-  padding: 5px 11px;
-  border-radius: 2px;
+  padding: 5px 9px;
+  border-radius: 3px;
   cursor: pointer;
-  letter-spacing: 0.4px;
-  transform: skewX(8deg);
+  white-space: nowrap;
   transition: all 0.16s;
 }
-
 .lang-btn.active {
-  background: linear-gradient(135deg, #44ddff, #157bb8);
+  background: linear-gradient(135deg, #4ae2ff, #147ab8);
   color: #031222;
-  box-shadow: 0 0 12px var(--cyan-glow);
+  box-shadow: 0 0 10px var(--cyan-glow);
 }
 
-/* Hero Banner with Real Fanned 04 Cards */
-.hero-banner {
+/* Main Hero Showcase */
+.lobby-hero {
   position: relative;
-  background: linear-gradient(160deg, rgba(14, 28, 60, 0.92), rgba(6, 11, 26, 0.97));
-  border: 1px solid var(--line-blue);
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  align-items: center;
+  padding: 18px 16px;
+  border-radius: 12px;
+  background:
+    radial-gradient(ellipse 80% 70% at 50% 0%, rgba(56, 220, 255, 0.16), transparent 65%),
+    linear-gradient(150deg, rgba(12, 24, 54, 0.9), rgba(5, 10, 24, 0.94));
+  border: 1px solid var(--border-cyan);
   border-top: 2px solid var(--gold);
-  border-radius: 10px;
-  padding: 18px 16px 16px;
-  text-align: center;
-  overflow: hidden;
-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.65), inset 0 0 40px rgba(56, 214, 255, 0.08);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65);
 }
 
-.hero-card-fan {
+@media (min-width: 820px) {
+  .lobby-hero {
+    grid-template-columns: 1.05fr 0.95fr;
+    padding: 26px 26px;
+  }
+}
+
+.hero-fan-stage {
   display: flex;
   justify-content: center;
-  align-items: flex-end;
-  height: 124px;
-  margin-bottom: 30px;
+  align-items: center;
+  height: 158px;
+  perspective: 900px;
   position: relative;
 }
 
-.hero-fan-card {
-  width: 74px;
+.hero-showcase-card {
+  width: 92px;
   aspect-ratio: 59 / 86;
-  border-radius: 4px;
-  overflow: hidden;
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.78), 0 0 14px rgba(56, 214, 255, 0.28);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  margin: 0 -14px;
-  transition: transform 0.2s;
-  background: #0c1220;
+  margin: 0 -22px;
+  cursor: pointer;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), filter 0.2s;
+  filter: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.8));
+}
+.hero-showcase-card:nth-child(1) { transform: rotate(-16deg) translateY(14px) scale(0.9); z-index: 1; }
+.hero-showcase-card:nth-child(2) { transform: rotate(-8deg) translateY(4px) scale(0.96); z-index: 2; }
+.hero-showcase-card:nth-child(3) { transform: translateY(-6px) scale(1.08); z-index: 5; filter: drop-shadow(0 14px 28px rgba(244, 204, 98, 0.35)); }
+.hero-showcase-card:nth-child(4) { transform: rotate(8deg) translateY(4px) scale(0.96); z-index: 2; }
+.hero-showcase-card:nth-child(5) { transform: rotate(16deg) translateY(14px) scale(0.9); z-index: 1; }
+.hero-showcase-card:hover { transform: translateY(-16px) scale(1.16) rotate(0deg) !important; z-index: 12 !important; }
+
+.hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: center;
+}
+@media (min-width: 820px) {
+  .hero-copy { text-align: left; }
 }
 
-.hero-fan-card:nth-child(1) { transform: rotate(-18deg) translateY(14px); z-index: 1; }
-.hero-fan-card:nth-child(2) { transform: rotate(-9deg) translateY(5px); z-index: 2; }
-.hero-fan-card:nth-child(3) { transform: scale(1.1) translateY(-4px); z-index: 5; border-color: var(--gold); box-shadow: 0 12px 28px rgba(0,0,0,0.85), 0 0 22px var(--gold-glow); }
-.hero-fan-card:nth-child(4) { transform: rotate(9deg) translateY(5px); z-index: 2; }
-.hero-fan-card:nth-child(5) { transform: rotate(18deg) translateY(14px); z-index: 1; }
+.hero-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: center;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: var(--gold);
+  background: rgba(244, 204, 98, 0.12);
+  border: 1px solid rgba(244, 204, 98, 0.35);
+  padding: 3px 10px;
+  border-radius: 3px;
+}
+@media (min-width: 820px) { .hero-eyebrow { align-self: flex-start; } }
 
 .hero-title {
   margin: 0;
-  font-size: 22px;
+  font-size: 26px;
   font-weight: 900;
-  letter-spacing: 0.8px;
-  text-transform: uppercase;
-  background: linear-gradient(180deg, #ffffff 0%, #c8eeff 55%, #f0c966 100%);
+  letter-spacing: 0.5px;
+  line-height: 1.15;
+  background: linear-gradient(180deg, #ffffff 0%, #c8f1ff 58%, #f4cc62 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 2px 10px rgba(56, 214, 255, 0.3));
 }
 
 .hero-sub {
-  margin: 5px 0 10px;
-  font-size: 12px;
+  margin: 0;
+  font-size: 12.5px;
   color: var(--text-dim);
-  letter-spacing: 0.3px;
+  line-height: 1.4;
 }
 
-.hero-badges {
+/* Bento Action Hub Grid */
+.lobby-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+@media (min-width: 760px) {
+  .lobby-grid {
+    grid-template-columns: 1.15fr 0.85fr;
+  }
+}
+
+/* Primary Solo Duel Panel with 3-Tier Difficulty Selector */
+.solo-panel {
+  background: linear-gradient(145deg, rgba(16, 36, 76, 0.94), rgba(7, 15, 36, 0.96));
+  border: 1px solid var(--border-gold);
+  border-left: 4px solid var(--gold);
+  border-radius: 10px;
+  padding: 16px;
   display: flex;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 6px;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
 }
 
-.badge {
-  display: inline-flex;
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.panel-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.panel-ico {
+  width: 36px;
+  height: 36px;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(56, 220, 255, 0.14);
+  border: 1px solid var(--border-cyan);
+  color: var(--cyan);
+}
+.panel-ico.gold {
+  background: rgba(244, 204, 98, 0.16);
+  border-color: var(--border-gold);
+  color: var(--gold);
+}
+.panel-ico.violet {
+  background: rgba(176, 112, 255, 0.16);
+  border-color: rgba(176, 112, 255, 0.4);
+  color: var(--violet);
+}
+
+.panel-title { font-size: 16px; font-weight: 900; color: #fff; }
+.panel-desc { font-size: 11.5px; color: var(--text-dim); margin-top: 2px; }
+
+/* 3-Tier AI Difficulty Selector Cards */
+.diff-selector {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+
+.diff-card {
+  position: relative;
+  border: 1px solid rgba(56, 220, 255, 0.22);
+  background: rgba(4, 10, 24, 0.72);
+  border-radius: 7px;
+  padding: 9px 7px;
+  text-align: center;
+  cursor: pointer;
+  color: var(--text-dim);
+  transition: all 0.18s;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   gap: 4px;
-  font-size: 10.5px;
-  font-weight: 800;
-  padding: 3px 9px;
-  border-radius: 3px;
-  background: rgba(240, 201, 102, 0.14);
-  border: 1px solid rgba(240, 201, 102, 0.45);
-  color: #fce297;
-  letter-spacing: 0.3px;
+}
+.diff-card:hover { border-color: rgba(244, 204, 98, 0.5); color: #fff; }
+
+.diff-card.active {
+  background: linear-gradient(180deg, rgba(244, 204, 98, 0.22), rgba(20, 38, 78, 0.85));
+  border-color: var(--gold);
+  color: #fff;
+  box-shadow: 0 0 18px rgba(244, 204, 98, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+.diff-card.active.tier-novice {
+  border-color: var(--emerald);
+  background: linear-gradient(180deg, rgba(45, 232, 160, 0.2), rgba(10, 34, 42, 0.85));
+  box-shadow: 0 0 16px rgba(45, 232, 160, 0.24);
+}
+.diff-card.active.tier-duelist {
+  border-color: var(--cyan);
+  background: linear-gradient(180deg, rgba(56, 220, 255, 0.2), rgba(10, 28, 56, 0.88));
+  box-shadow: 0 0 16px rgba(56, 220, 255, 0.24);
 }
 
-.badge.cyan {
-  background: rgba(56, 214, 255, 0.13);
-  border-color: rgba(56, 214, 255, 0.48);
-  color: #9beeff;
+.diff-stars {
+  display: flex;
+  gap: 2px;
+  color: var(--gold);
 }
+.diff-card.tier-novice .diff-stars { color: var(--emerald); }
+.diff-card.tier-duelist .diff-stars { color: var(--cyan); }
+.diff-stars .g-ico { width: 11px; height: 11px; }
 
-.badge.red {
-  background: rgba(255, 71, 87, 0.18);
-  border-color: rgba(255, 71, 87, 0.55);
-  color: #ff9ca4;
-}
+.diff-name { font-size: 12.5px; font-weight: 900; }
+.diff-hint { font-size: 11px; color: var(--text-dim); text-align: center; min-height: 16px; }
 
-/* Master Duel Metallic Mode Tiles */
-.md-tile {
+/* Luminous Start Duel CTA Button with Animated Light Sweep */
+.cta-duel-btn {
   position: relative;
+  overflow: hidden;
   width: 100%;
-  text-align: left;
-  background: linear-gradient(115deg, rgba(16, 30, 62, 0.94) 0%, rgba(8, 15, 34, 0.96) 100%);
-  border: 1px solid rgba(56, 214, 255, 0.34);
-  border-left: 4px solid var(--cyan);
+  border: 1.5px solid #fff0b8;
   border-radius: 6px;
-  padding: 13px 15px;
-  color: var(--text);
+  padding: 13px 18px;
+  background: linear-gradient(110deg, #f7d978 0%, #d49b24 55%, #f0c960 100%);
+  color: #150e02;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
   cursor: pointer;
   display: flex;
   align-items: center;
-  gap: 13px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
-  transition: transform 0.12s, border-color 0.16s, box-shadow 0.16s;
-}
-
-.md-tile:hover {
-  border-color: var(--cyan);
-  box-shadow: 0 6px 24px rgba(56, 214, 255, 0.22);
-}
-
-.md-tile:active { transform: scale(0.985); }
-
-.md-tile.primary {
-  background: linear-gradient(115deg, rgba(19, 48, 92, 0.96) 0%, rgba(12, 23, 50, 0.98) 65%, rgba(62, 46, 14, 0.78) 100%);
-  border-color: var(--gold);
-  border-left: 4px solid var(--gold);
-  box-shadow: 0 8px 26px rgba(240, 201, 102, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.14);
-}
-
-.md-tile-icon {
-  width: 42px;
-  height: 42px;
-  border-radius: 6px;
-  background: linear-gradient(145deg, rgba(56, 214, 255, 0.18), rgba(10, 20, 44, 0.8));
-  border: 1px solid rgba(56, 214, 255, 0.42);
-  display: flex;
-  align-items: center;
   justify-content: center;
-  font-size: 20px;
-  flex-shrink: 0;
+  gap: 9px;
+  box-shadow: 0 6px 24px rgba(244, 204, 98, 0.4);
+  transition: transform 0.12s, filter 0.15s;
+}
+.cta-duel-btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
+.cta-duel-btn:active { transform: scale(0.98); }
+.cta-duel-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.55) 50%, transparent 70%);
+  transform: translateX(-110%);
+  animation: ctaSweep 3.2s ease-in-out infinite;
+}
+@keyframes ctaSweep {
+  0%, 55% { transform: translateX(-110%); }
+  100% { transform: translateX(120%); }
 }
 
-.md-tile.primary .md-tile-icon {
-  background: linear-gradient(145deg, rgba(240, 201, 102, 0.25), rgba(45, 32, 8, 0.8));
-  border-color: var(--gold);
+.lobby-side-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
-.md-tile-title { font-size: 15px; font-weight: 900; letter-spacing: 0.3px; color: #fff; }
-.md-tile-desc { font-size: 11.5px; color: var(--text-dim); margin-top: 2px; line-height: 1.35; }
-
-.room-panel {
-  background: linear-gradient(120deg, rgba(13, 24, 52, 0.94), rgba(7, 13, 28, 0.96));
-  border: 1px solid var(--line-blue);
-  border-left: 4px solid var(--violet);
-  border-radius: 6px;
-  padding: 13px 15px;
+.glass-panel {
+  background: linear-gradient(145deg, rgba(12, 23, 50, 0.9), rgba(6, 12, 28, 0.95));
+  border: 1px solid var(--border-cyan);
+  border-radius: 10px;
+  padding: 14px;
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
-.room-row { display: flex; gap: 8px; }
+.secondary-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.mini-mode-btn {
+  border: 1px solid var(--border-cyan);
+  background: linear-gradient(155deg, rgba(14, 27, 58, 0.92), rgba(7, 13, 30, 0.96));
+  border-radius: 9px;
+  padding: 12px 11px;
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  transition: border-color 0.16s, transform 0.12s;
+}
+.mini-mode-btn:hover { border-color: var(--gold); transform: translateY(-1px); }
+.mini-mode-title { font-size: 13px; font-weight: 900; color: #fff; }
+.mini-mode-desc { font-size: 10.5px; color: var(--text-dim); line-height: 1.3; }
+
+.room-row { display: flex; gap: 7px; }
 
 .text-input {
   flex: 1;
   min-width: 0;
-  background: rgba(3, 7, 18, 0.78);
-  border: 1px solid var(--line-blue);
+  background: rgba(2, 6, 16, 0.8);
+  border: 1px solid var(--border-cyan);
   border-radius: 5px;
-  padding: 9px 12px;
+  padding: 8px 11px;
   color: #fff;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 800;
   letter-spacing: 3px;
   text-transform: uppercase;
@@ -300,16 +679,15 @@ html, body {
 }
 .text-input:focus { border-color: var(--cyan); box-shadow: 0 0 10px var(--cyan-glow); }
 
-/* Master Duel Sharp Beveled Buttons */
+/* Sharp Metallic Buttons */
 .btn {
-  border: 1px solid var(--line-blue);
-  background: linear-gradient(180deg, #1b2f59, #0e1a36);
+  border: 1px solid var(--border-cyan);
+  background: linear-gradient(180deg, #1a2f5b, #0c1833);
   color: var(--text);
-  border-radius: 4px;
-  padding: 8px 14px;
-  font-size: 12.5px;
+  border-radius: 5px;
+  padding: 8px 13px;
+  font-size: 12px;
   font-weight: 800;
-  letter-spacing: 0.3px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -320,70 +698,67 @@ html, body {
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
   transition: transform 0.1s, filter 0.14s;
 }
-.btn:hover { filter: brightness(1.14); }
+.btn:hover { filter: brightness(1.15); }
 .btn:active { transform: scale(0.96); }
-
-.btn.gold {
-  background: linear-gradient(180deg, #f7d97e 0%, #c89426 100%);
-  color: #160f02;
-  border-color: #fff0b8;
-  box-shadow: 0 0 14px rgba(240, 201, 102, 0.35);
-}
-
-.btn.cyan {
-  background: linear-gradient(180deg, #43ddff 0%, #1177b5 100%);
-  color: #021221;
-  border-color: #b0f3ff;
-  box-shadow: 0 0 14px rgba(56, 214, 255, 0.35);
-}
-
-.btn.danger {
-  background: linear-gradient(180deg, #ff5f6d 0%, #a51828 100%);
-  border-color: #ff9fa8;
-  color: #fff;
-}
-
-.btn.sm { padding: 5px 10px; font-size: 11px; }
+.btn.gold { background: linear-gradient(180deg, #f7d97e, #c58f22); color: #160f02; border-color: #fff0b8; }
+.btn.cyan { background: linear-gradient(180deg, #43ddff, #1177b5); color: #021221; border-color: #b0f3ff; }
+.btn.danger { background: linear-gradient(180deg, #ff5f6d, #a51828); border-color: #ff9fa8; color: #fff; }
+.btn.sm { padding: 5px 9px; font-size: 11px; }
 
 .icon-btn {
-  border: 1px solid rgba(56, 214, 255, 0.28);
-  background: rgba(8, 16, 36, 0.78);
+  border: 1px solid rgba(56, 220, 255, 0.26);
+  background: rgba(8, 16, 36, 0.8);
   color: #dceaff;
-  border-radius: 4px;
-  padding: 4px 8px;
-  font-size: 11.5px;
+  border-radius: 5px;
+  padding: 5px 8px;
+  font-size: 11px;
   font-weight: 800;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   backdrop-filter: blur(6px);
 }
 .icon-btn:hover { border-color: var(--cyan); color: #fff; }
 
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 3px;
+  background: rgba(244, 204, 98, 0.15);
+  border: 1px solid rgba(244, 204, 98, 0.45);
+  color: #fde399;
+  white-space: nowrap;
+}
+.badge.cyan { background: rgba(56, 220, 255, 0.14); border-color: rgba(56, 220, 255, 0.48); color: #9cf0ff; }
+.badge.red { background: rgba(255, 71, 94, 0.18); border-color: rgba(255, 71, 94, 0.55); color: #ff9fa9; }
+.badge.emerald { background: rgba(45, 232, 160, 0.16); border-color: rgba(45, 232, 160, 0.5); color: #8af7cc; }
+
 /* ==========================================================================
-   MASTER DUEL ARENA WORKSPACE (DESKTOP + MOBILE)
+   MASTER DUEL 3D ARENA WORKSPACE
    ========================================================================== */
 .md-workspace {
-  position: relative;
-  z-index: 2;
   width: 100%;
   height: 100%;
   display: flex;
   overflow: hidden;
 }
 
-/* Desktop Persistent Left Inspector Panel (Master Duel PC Style) */
-.md-side-inspector {
-  display: none;
-}
-
+/* Desktop Persistent Left Card Inspector (Full Localized Card Face + Tactical Tip!) */
+.md-side-inspector { display: none; }
 @media (min-width: 960px) {
   .md-side-inspector {
     display: flex;
     flex-direction: column;
-    width: 286px;
+    width: 294px;
     flex-shrink: 0;
-    background: linear-gradient(180deg, rgba(7, 13, 28, 0.96), rgba(4, 8, 18, 0.98));
-    border-right: 1px solid var(--line-blue);
-    box-shadow: 6px 0 28px rgba(0, 0, 0, 0.6);
+    background: linear-gradient(180deg, rgba(6, 12, 28, 0.96), rgba(3, 7, 17, 0.98));
+    border-right: 1px solid var(--border-cyan);
+    box-shadow: 8px 0 32px rgba(0, 0, 0, 0.65);
     padding: 12px;
     gap: 10px;
     overflow-y: auto;
@@ -391,57 +766,25 @@ html, body {
   }
 }
 
-.side-card-frame {
-  width: 176px;
+.side-card-stage {
+  width: 244px;
   aspect-ratio: 59 / 86;
   margin: 0 auto;
-  border-radius: 5px;
-  overflow: hidden;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.75), 0 0 16px rgba(56, 214, 255, 0.25);
-  border: 1px solid rgba(255, 255, 255, 0.18);
   flex-shrink: 0;
-}
-
-.side-card-title {
-  font-size: 14.5px;
-  font-weight: 900;
-  color: #fff;
-  line-height: 1.25;
-  border-bottom: 1px solid var(--line-blue);
-  padding-bottom: 6px;
-}
-
-.side-card-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  font-size: 11px;
-  font-weight: 800;
-  color: var(--gold);
-}
-
-.side-card-text {
-  background: rgba(2, 6, 16, 0.68);
-  border: 1px solid rgba(56, 214, 255, 0.2);
-  border-radius: 5px;
-  padding: 9px 10px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: #dce8ff;
-  white-space: pre-line;
+  filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.78));
 }
 
 .side-card-tip {
-  background: rgba(240, 201, 102, 0.1);
+  background: rgba(244, 204, 98, 0.09);
+  border: 1px solid rgba(244, 204, 98, 0.28);
   border-left: 3px solid var(--gold);
-  border-radius: 4px;
-  padding: 8px 9px;
+  border-radius: 5px;
+  padding: 9px 10px;
   font-size: 11.5px;
-  line-height: 1.45;
-  color: #f9e3a2;
+  line-height: 1.48;
+  color: #f9e4a7;
 }
 
-/* Main Arena Stage */
 .md-stage {
   flex: 1;
   min-width: 0;
@@ -452,13 +795,24 @@ html, body {
   overflow: hidden;
 }
 
-/* Top Control Bar & Opponent HUD Row */
+/* Impact Camera Shake */
+.md-stage.vfx-shake {
+  animation: arenaShake 0.34s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+@keyframes arenaShake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-5px, 3px); }
+  40% { transform: translate(5px, -3px); }
+  60% { transform: translate(-3px, -2px); }
+  80% { transform: translate(3px, 2px); }
+}
+
 .md-top-cluster {
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   z-index: 12;
-  background: linear-gradient(180deg, rgba(4, 8, 20, 0.94) 0%, rgba(4, 8, 20, 0.45) 100%);
+  background: linear-gradient(180deg, rgba(4, 8, 20, 0.94), rgba(4, 8, 20, 0.4));
 }
 
 .md-util-bar {
@@ -466,16 +820,18 @@ html, body {
   align-items: center;
   justify-content: space-between;
   padding: 4px 10px;
-  border-bottom: 1px solid rgba(56, 214, 255, 0.14);
+  border-bottom: 1px solid rgba(56, 220, 255, 0.14);
   gap: 6px;
 }
 
 .md-brand-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 11px;
   font-weight: 900;
-  letter-spacing: 1px;
+  letter-spacing: 0.9px;
   color: var(--cyan);
-  text-shadow: 0 0 10px var(--cyan-glow);
   white-space: nowrap;
 }
 
@@ -483,68 +839,67 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 5px 10px 4px;
+  padding: 5px 10px 3px;
   gap: 8px;
 }
 
-/* Master Duel Asymmetric Metallic LP Plate */
+/* Master Duel Angled LP Plate */
 .lp-plate {
-  position: relative;
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 4px 12px 4px 7px;
-  background: linear-gradient(105deg, rgba(13, 27, 58, 0.94), rgba(5, 11, 25, 0.94));
-  border: 1px solid var(--line-blue);
+  gap: 8px;
+  padding: 4px 11px 4px 6px;
+  background: linear-gradient(105deg, rgba(12, 28, 60, 0.94), rgba(4, 10, 24, 0.94));
+  border: 1px solid var(--border-cyan);
   border-left: 3px solid var(--cyan);
-  border-radius: 4px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
-  min-width: 158px;
+  border-radius: 5px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+  min-width: 156px;
+  transition: box-shadow 0.25s;
 }
-
 .lp-plate.opp {
-  border-color: var(--line-red);
+  border-color: var(--border-red);
   border-left: 3px solid var(--crimson);
-  background: linear-gradient(105deg, rgba(48, 12, 24, 0.92), rgba(14, 7, 16, 0.94));
+  background: linear-gradient(105deg, rgba(46, 11, 24, 0.92), rgba(14, 6, 16, 0.94));
+}
+.lp-plate.lp-hit {
+  box-shadow: 0 0 22px var(--crimson-glow), inset 0 0 12px rgba(255, 71, 94, 0.35);
 }
 
 .lp-crest {
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #6fe7ff, #11538a);
+  background: radial-gradient(circle at 35% 30%, #74ebff, #0f5188);
   border: 1.5px solid #b5f4ff;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 900;
   color: #031526;
   flex-shrink: 0;
-  box-shadow: 0 0 10px var(--cyan-glow);
 }
-
 .lp-plate.opp .lp-crest {
-  background: radial-gradient(circle at 35% 30%, #ff8b94, #7a1222);
+  background: radial-gradient(circle at 35% 30%, #ff8b97, #7a1222);
   border-color: #ffb8bf;
   color: #fff;
-  box-shadow: 0 0 10px var(--crimson-glow);
 }
 
 .lp-meta { display: flex; flex-direction: column; gap: 2px; flex: 1; }
-.lp-header-line { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.lp-label { font-size: 10px; font-weight: 800; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.4px; }
+.lp-header-line { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.lp-label { font-size: 10px; font-weight: 800; color: var(--text-dim); letter-spacing: 0.3px; white-space: nowrap; }
 
 .lp-value {
   font-size: 20px;
   font-weight: 900;
   line-height: 1;
   font-variant-numeric: tabular-nums;
-  color: #ffffff;
+  color: #fff;
   text-shadow: 0 0 12px var(--cyan-glow);
 }
 .lp-plate.opp .lp-value { text-shadow: 0 0 12px var(--crimson-glow); }
-.lp-value.danger { color: #ff6b78; text-shadow: 0 0 14px rgba(255, 71, 87, 0.8); }
+.lp-value.danger { color: #ff6b7c; }
 
 .lp-bar-bg {
   width: 100%;
@@ -553,22 +908,14 @@ html, body {
   border-radius: 2px;
   overflow: hidden;
 }
-
 .lp-bar-fill {
   height: 100%;
   background: linear-gradient(90deg, #21b8ff, #65f3ff);
-  box-shadow: 0 0 8px var(--cyan-glow);
-  transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: width 0.35s ease;
 }
-.lp-plate.opp .lp-bar-fill {
-  background: linear-gradient(90deg, #d63031, #ff7675);
-  box-shadow: 0 0 8px var(--crimson-glow);
-}
-.lp-bar-fill.danger {
-  background: linear-gradient(90deg, #ff2e43, #ff9f43) !important;
-}
+.lp-plate.opp .lp-bar-fill { background: linear-gradient(90deg, #d63031, #ff7675); }
+.lp-bar-fill.danger { background: linear-gradient(90deg, #ff2e43, #ff9f43) !important; }
 
-/* Opponent Fanned Mini Card Backs */
 .opp-hand-fan {
   display: flex;
   align-items: center;
@@ -576,7 +923,6 @@ html, body {
   padding: 2px 6px 3px;
   overflow: hidden;
 }
-
 .opp-hand-back {
   width: 20px;
   aspect-ratio: 59 / 86;
@@ -584,49 +930,21 @@ html, body {
   overflow: hidden;
   margin-left: -4px;
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.7);
-  border: 1px solid rgba(240, 201, 102, 0.35);
+  border: 1px solid rgba(244, 204, 98, 0.32);
 }
 .opp-hand-back:first-child { margin-left: 0; }
-
 .opp-hand-desktop { display: none; }
 .opp-hand-mobile { display: flex; }
 
-@media (min-width: 720px) {
-  .opp-hand-desktop { display: flex; }
-  .opp-hand-mobile { display: none; }
-  .opp-hand-back { width: 24px; margin-left: -5px; }
-}
-
-/* ==========================================================================
-   3D PERSPECTIVE MASTER DUEL FIELD MAT
-   ========================================================================== */
-.md-field-viewport {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  perspective: 980px;
-  padding: 2px 4px;
-  overflow: hidden;
-  position: relative;
-}
-
-/* Mobile compact GY / Deck / Banish mini-chips inside HUD (hidden on >=720px where mat flanks show) */
-.mobile-piles {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
+.mobile-piles { display: flex; align-items: center; gap: 4px; }
 .mobile-pile-chip {
   display: inline-flex;
   align-items: center;
   gap: 3px;
   padding: 3px 6px;
   border-radius: 4px;
-  background: rgba(7, 15, 34, 0.85);
-  border: 1px solid rgba(56, 214, 255, 0.35);
+  background: rgba(7, 15, 34, 0.88);
+  border: 1px solid var(--border-cyan);
   color: #dcebff;
   font-size: 10px;
   font-weight: 800;
@@ -634,46 +952,59 @@ html, body {
   white-space: nowrap;
 }
 .mobile-pile-chip span { color: var(--gold); }
-.mobile-pile-chip.ban { border-color: rgba(169, 110, 255, 0.45); }
+.mobile-pile-chip.ban { border-color: rgba(176, 112, 255, 0.48); }
 
 @media (min-width: 720px) {
   .mobile-piles { display: none; }
+  .opp-hand-desktop { display: flex; }
+  .opp-hand-mobile { display: none; }
+  .opp-hand-back { width: 24px; margin-left: -5px; }
+}
+
+/* ==========================================================================
+   3D PERSPECTIVE DUEL MAT
+   ========================================================================== */
+.md-field-viewport {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  perspective: 1000px;
+  padding: 2px 5px;
+  overflow: hidden;
+  position: relative;
 }
 
 .md-mat-3d {
   width: 100%;
-  max-width: 780px;
+  max-width: 790px;
   height: 100%;
   max-height: 540px;
-  transform: rotateX(8deg);
+  transform: rotateX(7deg);
   transform-origin: 50% 56%;
   background:
-    radial-gradient(ellipse 68% 42% at 50% 50%, rgba(56, 214, 255, 0.13), transparent 72%),
+    radial-gradient(ellipse 68% 42% at 50% 50%, rgba(56, 220, 255, 0.12), transparent 72%),
     linear-gradient(180deg,
-      rgba(36, 12, 24, 0.88) 0%,
-      rgba(16, 18, 38, 0.92) 48%,
-      rgba(12, 24, 52, 0.94) 52%,
-      rgba(10, 28, 64, 0.92) 100%);
-  border: 1.5px solid rgba(56, 214, 255, 0.38);
-  border-top-color: rgba(255, 71, 87, 0.42);
+      rgba(36, 11, 24, 0.84) 0%,
+      rgba(15, 18, 38, 0.9) 48%,
+      rgba(11, 24, 52, 0.92) 52%,
+      rgba(9, 28, 64, 0.9) 100%);
+  border: 1.5px solid rgba(56, 220, 255, 0.36);
+  border-top-color: rgba(255, 71, 94, 0.42);
   border-radius: 12px;
   padding: 6px;
   display: grid;
   grid-template-columns: 1fr;
   gap: 6px;
-  box-shadow:
-    0 22px 48px rgba(0, 0, 0, 0.75),
-    inset 0 0 32px rgba(56, 214, 255, 0.08);
-  position: relative;
+  box-shadow: 0 22px 50px rgba(0, 0, 0, 0.78), inset 0 0 32px rgba(56, 220, 255, 0.08);
 }
 
-.mat-flank {
-  display: none;
-}
+.mat-flank { display: none; }
 
 @media (min-width: 720px) {
   .md-mat-3d {
-    transform: rotateX(16deg);
+    transform: rotateX(15deg);
     grid-template-columns: 74px 1fr 74px;
     padding: 10px 12px;
     gap: 10px;
@@ -703,32 +1034,19 @@ html, body {
   max-width: 58px;
   aspect-ratio: 59 / 82;
   border-radius: 5px;
-  border: 1px solid rgba(56, 214, 255, 0.35);
-  background: rgba(5, 11, 26, 0.72);
+  border: 1px solid rgba(56, 220, 255, 0.35);
+  background: rgba(5, 11, 26, 0.75);
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   overflow: hidden;
   transition: border-color 0.15s, transform 0.12s;
 }
-.pile-slot:hover { border-color: var(--gold); transform: scale(1.04); }
-
-.pile-slot.deck-pile {
-  box-shadow: 0 3px 0 #1f140d, 0 5px 0 #0e0805, 0 7px 12px rgba(0, 0, 0, 0.7);
-  border-color: rgba(240, 201, 102, 0.45);
-}
-
-.pile-slot.gy-pile {
-  border-color: rgba(74, 158, 255, 0.55);
-  background: radial-gradient(circle, rgba(46, 134, 222, 0.28), rgba(6, 12, 28, 0.88));
-}
-
-.pile-slot.ban-pile {
-  border-color: rgba(169, 110, 255, 0.55);
-  background: radial-gradient(circle, rgba(169, 110, 255, 0.25), rgba(10, 6, 24, 0.88));
-}
+.pile-slot:hover { border-color: var(--gold); transform: scale(1.05); }
+.pile-slot.deck-pile { box-shadow: 0 3px 0 #1f140d, 0 5px 0 #0e0805, 0 7px 12px rgba(0,0,0,0.7); border-color: rgba(244, 204, 98, 0.45); }
+.pile-slot.gy-pile { border-color: rgba(74, 158, 255, 0.55); background: radial-gradient(circle, rgba(46, 134, 222, 0.25), rgba(6, 12, 28, 0.9)); }
+.pile-slot.ban-pile { border-color: rgba(176, 112, 255, 0.55); background: radial-gradient(circle, rgba(176, 112, 255, 0.25), rgba(10, 6, 24, 0.9)); }
 
 .pile-label {
   position: absolute;
@@ -738,14 +1056,11 @@ html, body {
   text-align: center;
   font-size: 8px;
   font-weight: 900;
-  color: rgba(255, 255, 255, 0.88);
-  text-shadow: 0 1px 3px #000;
-  letter-spacing: 0.3px;
-  z-index: 3;
-  background: rgba(0, 0, 0, 0.52);
+  color: rgba(255, 255, 255, 0.9);
+  background: rgba(0, 0, 0, 0.56);
   padding: 1px 0;
+  z-index: 3;
 }
-
 .pile-count {
   position: absolute;
   bottom: 2px;
@@ -754,7 +1069,7 @@ html, body {
   height: 16px;
   padding: 0 4px;
   border-radius: 3px;
-  background: rgba(4, 10, 24, 0.9);
+  background: rgba(4, 10, 24, 0.92);
   border: 1px solid var(--gold);
   color: #fff2be;
   font-size: 10px;
@@ -765,7 +1080,6 @@ html, body {
   z-index: 3;
 }
 
-/* Center 5-Column Duel Grid */
 .mat-center {
   display: flex;
   flex-direction: column;
@@ -782,19 +1096,14 @@ html, body {
   grid-template-columns: repeat(5, 1fr);
   gap: 4px;
 }
+@media (min-width: 960px) { .zone-row { gap: 8px; } }
 
-@media (min-width: 960px) {
-  .zone-row { gap: 8px; }
-}
-
-/* Recessed Master Duel Metallic Card Slot with CSS Container Size Query */
 .md-slot {
   position: relative;
   container-type: size;
   border-radius: 5px;
-  background:
-    linear-gradient(180deg, rgba(4, 10, 24, 0.72), rgba(8, 18, 40, 0.52));
-  border: 1px solid rgba(56, 214, 255, 0.25);
+  background: linear-gradient(180deg, rgba(4, 10, 24, 0.72), rgba(8, 18, 40, 0.5));
+  border: 1px solid rgba(56, 220, 255, 0.24);
   box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.65);
   display: flex;
   align-items: center;
@@ -802,197 +1111,126 @@ html, body {
   overflow: visible;
   min-height: 54px;
 }
-
 .md-slot.opp-side {
-  border-color: rgba(255, 71, 87, 0.25);
+  border-color: rgba(255, 71, 94, 0.24);
   background: linear-gradient(180deg, rgba(24, 6, 14, 0.68), rgba(14, 8, 22, 0.5));
 }
-
-.md-slot.st-zone {
-  border-style: solid;
-  background: linear-gradient(180deg, rgba(5, 18, 30, 0.65), rgba(4, 10, 20, 0.68));
-}
-
-/* Master Duel Corner Brackets inside empty zones */
 .md-slot::before {
   content: '';
   position: absolute;
   inset: 3px;
-  border: 1px solid rgba(56, 214, 255, 0.12);
+  border: 1px solid rgba(56, 220, 255, 0.11);
   border-radius: 3px;
   pointer-events: none;
 }
-.md-slot.opp-side::before {
-  border-color: rgba(255, 71, 87, 0.12);
-}
+.md-slot.opp-side::before { border-color: rgba(255, 71, 94, 0.11); }
 
-/* Master Duel Center Phase Seam */
+/* Center Phase Rail */
 .md-phase-seam {
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 5px;
   padding: 3px 6px;
-  background: linear-gradient(90deg,
-    rgba(6, 14, 34, 0.9) 0%,
-    rgba(18, 38, 78, 0.94) 50%,
-    rgba(6, 14, 34, 0.9) 100%);
+  background: linear-gradient(90deg, rgba(5, 12, 30, 0.92), rgba(16, 38, 78, 0.95), rgba(5, 12, 30, 0.92));
   border-top: 1px solid var(--cyan);
   border-bottom: 1px solid var(--gold-deep);
   border-radius: 4px;
-  box-shadow: 0 0 18px rgba(56, 214, 255, 0.22);
+  box-shadow: 0 0 16px rgba(56, 220, 255, 0.2);
   flex-wrap: wrap;
 }
-
-.phase-track {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-}
-
+.phase-track { display: flex; align-items: center; gap: 3px; }
 .turn-chip {
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 900;
   padding: 2px 6px;
   border-radius: 3px;
   background: linear-gradient(135deg, #f5d370, #b8851e);
   color: #150e02;
-  white-space: nowrap;
 }
-
 .phase-pip {
   font-size: 9.5px;
   font-weight: 800;
   padding: 2px 4px;
   border-radius: 2px;
-  color: rgba(160, 185, 225, 0.55);
+  color: rgba(160, 185, 225, 0.5);
   background: rgba(255, 255, 255, 0.04);
-  letter-spacing: 0.2px;
 }
-
 .phase-pip.active {
   background: linear-gradient(135deg, #43ddff, #1678b5);
   color: #021220;
   box-shadow: 0 0 10px var(--cyan-glow);
 }
+.phase-actions { display: flex; align-items: center; gap: 5px; margin-left: auto; flex-shrink: 0; }
 
-.phase-actions {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-left: auto;
-  flex-shrink: 0;
-}
-
-/* ==========================================================================
-   REAL OFFICIAL YU-GI-OH! CARDS ON FIELD & IN HAND
-   ========================================================================== */
-.real-card-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
+/* Field Card Physics & Containment */
 .field-card {
   position: relative;
   width: min(88cqw, 62cqh);
   height: auto;
   aspect-ratio: 59 / 86;
-  border-radius: 3px;
+  border-radius: 4px;
   cursor: pointer;
-  transition: transform 0.16s ease, box-shadow 0.16s ease;
+  transition: transform 0.16s ease;
   z-index: 2;
+}
+.field-card.just-entered {
+  animation: cardSlamIn 0.34s cubic-bezier(0.18, 0.89, 0.32, 1.28);
+}
+@keyframes cardSlamIn {
+  0% { transform: scale(1.42) translateY(-18px); opacity: 0.4; }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
 }
 
 .field-card-visual {
   width: 100%;
   height: 100%;
-  border-radius: 3px;
+  border-radius: 4px;
   overflow: hidden;
-  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-  background: #0d1322;
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.8);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s;
 }
 
-/* Authentic Master Duel 90-degree Defense Position Rotation — mathematically bounded inside slot! */
-.field-card.def-pos {
-  width: min(62cqw, 88cqh);
-}
-.field-card.def-pos .field-card-visual {
-  transform: rotate(-90deg);
-  box-shadow: -4px 4px 14px rgba(0, 0, 0, 0.8);
-}
+.field-card.def-pos { width: min(62cqw, 88cqh); }
+.field-card.def-pos .field-card-visual { transform: rotate(-90deg); }
 
-.field-card.selected .field-card-visual {
-  box-shadow: 0 0 0 2px #fff, 0 0 18px var(--cyan);
-}
-.field-card.selected {
-  transform: translateY(-4px) scale(1.06);
-  z-index: 8;
-}
-
-/* Master Duel Playable Cyan-Gold Aura */
-.field-card.actionable .field-card-visual {
-  box-shadow: 0 0 0 2px #ffe47a, 0 0 16px rgba(255, 224, 102, 0.9);
-  animation: mdPulseGold 1.35s infinite;
-}
-
-/* Master Duel Crimson Target Reticle */
-.field-card.targetable .field-card-visual {
-  box-shadow: 0 0 0 2.5px #ff4757, 0 0 20px rgba(255, 71, 87, 0.95);
-  animation: mdPulseRed 0.95s infinite;
-}
+.field-card.selected { transform: translateY(-4px) scale(1.06); z-index: 8; }
+.field-card.selected .field-card-visual { box-shadow: 0 0 0 2px #fff, 0 0 18px var(--cyan); }
+.field-card.actionable .field-card-visual { animation: mdPulseGold 1.35s infinite; }
+.field-card.targetable .field-card-visual { animation: mdPulseRed 0.9s infinite; }
 
 @keyframes mdPulseGold {
   0%, 100% { box-shadow: 0 0 0 1.8px #ffe47a, 0 0 10px rgba(255, 224, 102, 0.6); }
-  50% { box-shadow: 0 0 0 2.8px #fff7c2, 0 0 20px rgba(56, 214, 255, 0.95); }
+  50% { box-shadow: 0 0 0 2.8px #fff7c2, 0 0 20px rgba(56, 220, 255, 0.95); }
 }
-
 @keyframes mdPulseRed {
-  0%, 100% { box-shadow: 0 0 0 2px #ff4757, 0 0 12px rgba(255, 71, 87, 0.7); }
-  50% { box-shadow: 0 0 0 3px #ff9aa2, 0 0 24px rgba(255, 71, 87, 1); }
+  0%, 100% { box-shadow: 0 0 0 2px #ff475e, 0 0 12px rgba(255, 71, 94, 0.7); }
+  50% { box-shadow: 0 0 0 3px #ff9aa6, 0 0 24px rgba(255, 71, 94, 1); }
 }
 
-/* Floating Master Duel ATK / DEF Numeric Badge */
 .md-stat-pill {
   position: absolute;
   left: 50%;
   bottom: -4px;
   transform: translateX(-50%);
   background: linear-gradient(180deg, rgba(6, 13, 28, 0.96), rgba(3, 6, 16, 0.98));
-  border: 1px solid rgba(56, 214, 255, 0.65);
+  border: 1px solid rgba(56, 220, 255, 0.7);
   border-radius: 3px;
   padding: 1px 5px;
   font-size: 9.5px;
   font-weight: 900;
   line-height: 1.15;
   white-space: nowrap;
-  color: #ffffff;
-  text-shadow: 0 1px 3px #000;
+  color: #fff;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
   z-index: 6;
   pointer-events: none;
   font-variant-numeric: tabular-nums;
 }
-
-.md-stat-pill.def-mode {
-  border-color: #6bc8ff;
-  color: #9ce0ff;
-}
-
-.md-stat-pill.boosted {
-  border-color: #ffe066;
-  color: #ffe885;
-  text-shadow: 0 0 8px rgba(255, 224, 102, 0.7);
-}
-
-.md-stat-pill.nerfed {
-  border-color: #ff5e6c;
-  color: #ff8f99;
-}
+.md-stat-pill.def-mode { border-color: #6bc8ff; color: #9ce0ff; }
+.md-stat-pill.boosted { border-color: #ffe066; color: #ffe885; }
+.md-stat-pill.nerfed { border-color: #ff5e6c; color: #ff8f99; }
 
 .md-own-set-tag {
   position: absolute;
@@ -1000,8 +1238,8 @@ html, body {
   left: 50%;
   transform: translateX(-50%);
   max-width: 96%;
-  background: rgba(4, 10, 24, 0.85);
-  border: 1px solid rgba(240, 201, 102, 0.55);
+  background: rgba(4, 10, 24, 0.88);
+  border: 1px solid rgba(244, 204, 98, 0.55);
   border-radius: 2px;
   padding: 0 3px;
   font-size: 7.5px;
@@ -1018,7 +1256,7 @@ html, body {
   position: absolute;
   top: -4px;
   right: -4px;
-  background: linear-gradient(135deg, #a96eff, #5f27cd);
+  background: linear-gradient(135deg, #b070ff, #5f27cd);
   border: 1px solid #f7dc6f;
   color: #fff;
   font-size: 9px;
@@ -1026,18 +1264,17 @@ html, body {
   padding: 0 4px;
   border-radius: 999px;
   z-index: 7;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
 }
 
 /* ==========================================================================
-   BOTTOM PLAYER HUD + MASTER DUEL FANNED HAND
+   BOTTOM PLAYER HUD + FANNED AUTHENTIC HAND
    ========================================================================== */
 .md-bottom-cluster {
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   z-index: 12;
-  background: linear-gradient(0deg, rgba(3, 6, 16, 0.98) 0%, rgba(5, 10, 24, 0.82) 78%, transparent 100%);
+  background: linear-gradient(0deg, rgba(3, 6, 16, 0.98) 0%, rgba(5, 10, 24, 0.84) 78%, transparent 100%);
 }
 
 .md-hand-dock {
@@ -1045,111 +1282,107 @@ html, body {
   justify-content: safe center;
   align-items: flex-end;
   gap: 5px;
-  padding: 8px 10px 8px;
+  padding: 10px 10px 12px;
   overflow-x: auto;
   overflow-y: visible;
-  min-height: 108px;
+  min-height: 118px;
   scrollbar-width: none;
-  -ms-overflow-style: none;
 }
 .md-hand-dock::-webkit-scrollbar { display: none; }
 
 .hand-card {
   position: relative;
-  width: 68px;
-  min-width: 68px;
+  width: 72px;
+  min-width: 72px;
   aspect-ratio: 59 / 86;
   border-radius: 4px;
   overflow: hidden;
   cursor: pointer;
   flex-shrink: 0;
-  background: #0c1220;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.75);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.8);
   transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s;
 }
-
 @media (min-width: 960px) {
-  .md-hand-dock { min-height: 128px; gap: 7px; }
-  .hand-card { width: 82px; min-width: 82px; }
+  .md-hand-dock { min-height: 132px; gap: 7px; }
+  .hand-card { width: 86px; min-width: 86px; }
 }
-
-.hand-card:hover {
-  transform: translateY(-10px) scale(1.08);
-  z-index: 10;
-}
-
-.hand-card.actionable {
-  box-shadow: 0 0 0 2px #44ddff, 0 0 18px rgba(56, 214, 255, 0.75);
-}
-
+.hand-card:hover { transform: translateY(-10px) scale(1.08); z-index: 10; }
+.hand-card.actionable { box-shadow: 0 0 0 2px #44ddff, 0 0 18px rgba(56, 220, 255, 0.75); }
 .hand-card.selected {
-  transform: translateY(-14px) scale(1.12);
+  transform: translateY(-8px) scale(1.07);
   box-shadow: 0 0 0 2.5px var(--gold), 0 0 24px var(--gold-glow);
   z-index: 14;
 }
 
 /* ==========================================================================
-   MASTER DUEL COMMAND RIBBON & PROMPTS
+   COMMAND RIBBON WITH BUILT-IN CARD EXPLANATION (卡片說明)
    ========================================================================== */
 .md-command-bar {
   position: absolute;
   left: 10px;
   right: 10px;
-  bottom: 112px;
-  max-width: 520px;
+  bottom: 134px;
+  max-width: 540px;
   margin: 0 auto;
-  background: linear-gradient(180deg, rgba(11, 22, 48, 0.97), rgba(5, 10, 24, 0.98));
+  background: linear-gradient(180deg, rgba(10, 20, 44, 0.97), rgba(4, 9, 22, 0.98));
   border: 1.5px solid var(--gold);
   border-radius: 8px;
-  padding: 9px 12px;
-  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.85), 0 0 22px rgba(240, 201, 102, 0.25);
-  z-index: 30;
+  padding: 9px 11px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.88), 0 0 22px rgba(244, 204, 98, 0.24);
+  z-index: 32;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
+  animation: ribbonIn 0.16s ease-out;
 }
-
 .md-command-bar.top-dock {
   bottom: auto;
-  top: 86px;
+  top: 90px;
   border-color: var(--cyan);
-  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.85), 0 0 22px var(--cyan-glow);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.88), 0 0 22px var(--cyan-glow);
 }
-
 @media (min-width: 960px) {
-  .md-command-bar { bottom: 136px; }
+  .md-command-bar { bottom: 162px; }
   .md-command-bar.top-dock { bottom: auto; top: 96px; }
 }
+@keyframes ribbonIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 
-.md-command-head {
+.cmd-card-preview {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 9px;
+  align-items: flex-start;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(56, 220, 255, 0.18);
 }
-
-.md-command-title {
-  font-size: 13px;
-  font-weight: 900;
-  color: #fff0b8;
-  letter-spacing: 0.2px;
+.cmd-thumb {
+  width: 44px;
+  aspect-ratio: 59 / 86;
+  border-radius: 3px;
+  overflow: hidden;
+  flex-shrink: 0;
+  cursor: pointer;
 }
-
-.md-command-sub {
-  font-size: 11.5px;
-  color: #b7c9e8;
-  line-height: 1.35;
+.cmd-info { flex: 1; min-width: 0; }
+.md-command-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.md-command-title { font-size: 13px; font-weight: 900; color: #fff1be; }
+.md-command-meta { font-size: 10.5px; color: var(--cyan); font-weight: 800; margin-top: 1px; }
+.md-command-desc {
+  font-size: 11px;
+  color: #d6e4ff;
+  line-height: 1.38;
+  margin-top: 4px;
+  max-height: 52px;
+  overflow-y: auto;
+  white-space: pre-line;
 }
-
-.md-command-btns {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
+.md-command-sub { font-size: 11.5px; color: #b7c9e8; line-height: 1.38; }
+.md-command-btns { display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* ==========================================================================
-   CINEMATIC MASTER DUEL CUT-IN BANNER
+   CINEMATIC CUT-IN & FLOATING DAMAGE POPUPS
    ========================================================================== */
 .md-cutin {
   position: fixed;
@@ -1162,54 +1395,52 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 14px;
-  padding: 12px 20px;
+  gap: 16px;
+  padding: 14px 24px;
   background: linear-gradient(90deg,
     transparent 0%,
-    rgba(6, 20, 48, 0.92) 18%,
-    rgba(14, 48, 98, 0.95) 50%,
-    rgba(6, 20, 48, 0.92) 82%,
+    rgba(6, 20, 50, 0.92) 16%,
+    rgba(14, 50, 104, 0.96) 50%,
+    rgba(6, 20, 50, 0.92) 84%,
     transparent 100%);
   border-top: 2px solid var(--cyan);
   border-bottom: 2px solid var(--gold);
-  box-shadow: 0 0 40px rgba(56, 214, 255, 0.45);
-  animation: cutinSlide 1.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  box-shadow: 0 0 46px rgba(56, 220, 255, 0.5);
+  animation: cutinSlide 1.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
-
 .md-cutin.boss {
   background: linear-gradient(90deg,
     transparent 0%,
-    rgba(38, 12, 58, 0.94) 18%,
-    rgba(88, 22, 46, 0.96) 50%,
-    rgba(38, 12, 58, 0.94) 82%,
+    rgba(42, 10, 58, 0.95) 14%,
+    rgba(104, 22, 54, 0.97) 50%,
+    rgba(42, 10, 58, 0.95) 86%,
     transparent 100%);
   border-top-color: var(--gold);
   border-bottom-color: var(--crimson);
+  box-shadow: 0 0 56px rgba(244, 204, 98, 0.55);
 }
-
-.md-cutin-card {
-  width: 56px;
-  aspect-ratio: 59 / 86;
-  border-radius: 4px;
+.md-cutin-art {
+  width: 72px;
+  height: 72px;
+  border-radius: 6px;
   overflow: hidden;
-  border: 1.5px solid var(--gold);
-  box-shadow: 0 0 18px var(--gold-glow);
+  border: 2px solid var(--gold);
+  box-shadow: 0 0 24px var(--gold-glow);
+  transform: skewX(-6deg);
 }
-
 .md-cutin-text {
   font-size: 22px;
   font-weight: 900;
   letter-spacing: 2px;
   text-transform: uppercase;
   color: #fff;
-  text-shadow: 0 0 16px var(--cyan-glow), 0 2px 4px #000;
+  text-shadow: 0 0 18px var(--cyan-glow), 0 2px 6px #000;
 }
-
 @keyframes cutinSlide {
-  0% { opacity: 0; transform: translateY(-50%) scaleX(1.12); }
-  16% { opacity: 1; transform: translateY(-50%) scaleX(1); }
+  0% { opacity: 0; transform: translateY(-50%) scaleX(1.16); }
+  14% { opacity: 1; transform: translateY(-50%) scaleX(1); }
   78% { opacity: 1; transform: translateY(-50%) scaleX(1); }
-  100% { opacity: 0; transform: translateY(-54%) scaleX(0.96); }
+  100% { opacity: 0; transform: translateY(-54%) scaleX(0.95); }
 }
 
 .md-dmg-pop {
@@ -1219,46 +1450,41 @@ html, body {
   transform: translateX(-50%);
   z-index: 56;
   pointer-events: none;
-  font-size: 34px;
+  font-size: 36px;
   font-weight: 900;
-  color: #ff4d5a;
-  text-shadow: 0 0 20px rgba(255, 46, 67, 0.9), 0 3px 0 #260307;
+  color: #ff475e;
+  text-shadow: 0 0 24px rgba(255, 46, 67, 0.95), 0 3px 0 #260307;
   animation: dmgFloat 1.1s ease-out forwards;
 }
-.md-dmg-pop.heal {
-  color: var(--emerald);
-  text-shadow: 0 0 20px rgba(46, 229, 157, 0.85), 0 3px 0 #05291a;
-}
-
+.md-dmg-pop.heal { color: var(--emerald); text-shadow: 0 0 22px rgba(45, 232, 160, 0.85), 0 3px 0 #05291a; }
 @keyframes dmgFloat {
-  0% { opacity: 0; transform: translate(-50%, 10px) scale(0.75); }
-  22% { opacity: 1; transform: translate(-50%, -6px) scale(1.15); }
-  100% { opacity: 0; transform: translate(-50%, -44px) scale(0.95); }
+  0% { opacity: 0; transform: translate(-50%, 10px) scale(0.7); }
+  22% { opacity: 1; transform: translate(-50%, -8px) scale(1.18); }
+  100% { opacity: 0; transform: translate(-50%, -46px) scale(0.95); }
 }
 
 /* ==========================================================================
-   MODALS / PICKERS / CODEX / INSPECTOR
+   MODALS / PICKERS / FULL CARD INSPECTOR / CODEX
    ========================================================================== */
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(2, 5, 14, 0.8);
-  backdrop-filter: blur(5px);
-  z-index: 70;
+  background: rgba(2, 5, 14, 0.82);
+  backdrop-filter: blur(6px);
+  z-index: 75;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   padding: 10px;
 }
-
 .modal-backdrop.center { align-items: center; }
 
 .modal-sheet {
   width: 100%;
-  max-width: 540px;
-  max-height: 86dvh;
-  background: linear-gradient(180deg, #101d3c, #070d1e);
-  border: 1px solid var(--line-blue);
+  max-width: 560px;
+  max-height: 88dvh;
+  background: linear-gradient(180deg, #0f1d3e, #060c1d);
+  border: 1px solid var(--border-cyan);
   border-top: 2px solid var(--gold);
   border-radius: 10px;
   padding: 15px;
@@ -1266,58 +1492,31 @@ html, body {
   flex-direction: column;
   gap: 11px;
   overflow: hidden;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.85);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.88);
 }
-
-.modal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.modal-title {
-  font-size: 15.5px;
-  font-weight: 900;
-  color: #ffea9e;
-  margin: 0;
-}
-
-.modal-body {
-  overflow-y: auto;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
+.modal-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.modal-title { font-size: 15px; font-weight: 900; color: #ffea9e; margin: 0; display: flex; align-items: center; gap: 6px; }
+.modal-body { overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 10px; font-size: 13px; line-height: 1.5; }
 .modal-body h3 { margin: 6px 0 2px; font-size: 14px; color: var(--cyan); }
 .modal-body ul { margin: 4px 0; padding-left: 18px; }
 .modal-body li { margin-bottom: 6px; }
 
 .picker-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
   gap: 9px;
 }
-
 .picker-item {
   position: relative;
   aspect-ratio: 59 / 86;
   border-radius: 4px;
   overflow: hidden;
   cursor: pointer;
-  border: 1.5px solid rgba(56, 214, 255, 0.35);
   box-shadow: 0 6px 14px rgba(0, 0, 0, 0.65);
-  transition: transform 0.12s, border-color 0.14s;
+  transition: transform 0.12s;
 }
-.picker-item:hover { transform: scale(1.04); border-color: var(--gold); }
-.picker-item.picked {
-  border-color: var(--emerald);
-  box-shadow: 0 0 0 2px var(--emerald), 0 0 16px rgba(46, 229, 157, 0.7);
-}
+.picker-item:hover { transform: scale(1.04); }
+.picker-item.picked { box-shadow: 0 0 0 2.5px var(--emerald), 0 0 18px rgba(45, 232, 160, 0.75); }
 
 .picker-check {
   position: absolute;
@@ -1333,50 +1532,38 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 5;
+  z-index: 6;
 }
 
-.inspect-card-head { display: flex; gap: 13px; align-items: flex-start; }
-
-.inspect-art {
-  width: 112px;
+/* Full Localized Card Inspector Layout */
+.inspect-full-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+@media (min-width: 520px) {
+  .inspect-full-wrap { flex-direction: row; align-items: flex-start; }
+}
+.inspect-full-card {
+  width: 218px;
   aspect-ratio: 59 / 86;
-  border-radius: 5px;
-  overflow: hidden;
-  border: 1.5px solid var(--gold);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.75);
   flex-shrink: 0;
+  filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.8));
 }
-
-.inspect-meta { flex: 1; min-width: 0; }
-.inspect-name { font-size: 16px; font-weight: 900; color: #fff; }
-.inspect-sub { font-size: 12px; color: var(--cyan); margin-top: 4px; font-weight: 800; }
-
-.inspect-text {
-  background: rgba(2, 6, 16, 0.6);
-  border: 1px solid rgba(56, 214, 255, 0.22);
-  border-radius: 6px;
-  padding: 10px 12px;
-  white-space: pre-line;
-  font-size: 12.5px;
-  line-height: 1.55;
-}
-
-.inspect-tip {
-  background: rgba(240, 201, 102, 0.1);
-  border-left: 3px solid var(--gold);
-  border-radius: 4px;
-  padding: 8px 10px;
-  font-size: 12px;
-  color: #fae3a2;
+.inspect-side-details {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .tabs { display: flex; gap: 6px; }
-
 .tab-btn {
   flex: 1;
-  border: 1px solid var(--line-blue);
-  background: rgba(8, 16, 36, 0.7);
+  border: 1px solid var(--border-cyan);
+  background: rgba(8, 16, 36, 0.75);
   color: var(--text-dim);
   border-radius: 4px;
   padding: 7px 4px;
@@ -1385,11 +1572,7 @@ html, body {
   cursor: pointer;
   white-space: nowrap;
 }
-.tab-btn.active {
-  background: linear-gradient(135deg, #43ddff, #1678b5);
-  color: #021220;
-  border-color: #a8f2ff;
-}
+.tab-btn.active { background: linear-gradient(135deg, #43ddff, #1678b5); color: #021220; border-color: #a8f2ff; }
 
 .codex-row {
   display: flex;
@@ -1398,19 +1581,11 @@ html, body {
   padding: 7px 8px;
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(56, 214, 255, 0.15);
+  border: 1px solid rgba(56, 220, 255, 0.14);
   cursor: pointer;
 }
-.codex-row:hover { border-color: var(--gold); background: rgba(56, 214, 255, 0.08); }
-
-.codex-thumb {
-  width: 44px;
-  aspect-ratio: 59 / 86;
-  border-radius: 3px;
-  overflow: hidden;
-  flex-shrink: 0;
-  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.6);
-}
+.codex-row:hover { border-color: var(--gold); background: rgba(56, 220, 255, 0.08); }
+.codex-thumb { width: 46px; aspect-ratio: 59 / 86; border-radius: 3px; overflow: hidden; flex-shrink: 0; }
 
 .log-item {
   font-size: 12px;

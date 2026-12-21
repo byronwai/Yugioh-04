@@ -1,11 +1,14 @@
-// Yu-Gi-Oh! 04 Format — Master Duel Inspired 3D Mobile & Desktop Web App Controller
-// Real Official Cards + 3D Perspective Duel Mat + Cut-in Banners + Persistent Desktop Inspector
+// Yu-Gi-Oh! 04 Format — Modern Game UI + Dynamic Multilingual Card Faces + 60fps Canvas VFX
+// Features: 3-Tier AI Difficulty (Novice / Duelist / 04 Master), Real Official Art + Dynamic ZH/EN/JA Card Text,
+// Animated Rolling LP Counters, Kinetic Attack Slashes, Summon Magic Rings, and Built-in Card Explanations.
 
 import { CARDS, ATTRIBUTES, RACES, SPELL_SUBTYPES, TRAP_SUBTYPES } from './cards.js';
 import { t } from './i18n.js';
 import { createDuelState, applyAction, getPlayerView, opp } from './engine.js';
 import { chooseAiAction } from './ai.js';
-import { renderCardImage, renderCardBackImage } from './art.js';
+import { renderAuthenticCard, renderCardBackImage, getArtUrl } from './art.js';
+import { ICONS } from './icons.js';
+import { vfx } from './fx.js';
 import { sfx } from './sound.js';
 
 const appEl = document.getElementById('app');
@@ -14,7 +17,7 @@ const ui = {
   lang: localStorage.getItem('ygo04_lang') || detectDefaultLang(),
   screen: 'menu', // 'menu' | 'duel' | 'lobby'
   mode: 'ai', // 'ai' | 'pass' | 'pvp'
-  aiDifficulty: 'pro',
+  aiDifficulty: localStorage.getItem('ygo04_diff') || 'duelist', // 'novice' | 'duelist' | 'master'
   localState: null,
   view: null,
   myPlayer: 0,
@@ -23,7 +26,7 @@ const ui = {
   roomPollTimer: null,
   roomStatus: null,
   selectedCardUid: null,
-  hoveredCardId: 'bls', // Default showcase card in Desktop Master Duel side inspector
+  hoveredCardId: 'bls',
   inspectCardId: null,
   zoneModal: null,
   showLog: false,
@@ -38,11 +41,16 @@ const ui = {
   toastTimer: null,
   lastEventSeq: 0,
   lastPhaseKey: '',
-  cutin: null, // { id, text, cardId?, boss? }
+  lastEnteredUid: null,
+  cutin: null,
   cutinTimer: null,
-  dmgPop: null, // { id, text, heal? }
+  dmgPop: null,
   dmgTimer: null,
   aiTimer: null,
+  // Smooth animated rolling LP values
+  displayLp: [8000, 8000],
+  lpAnimRaf: null,
+  lpHitSide: null,
 };
 
 function detectDefaultLang() {
@@ -56,6 +64,18 @@ function setLang(l) {
   ui.lang = l;
   localStorage.setItem('ygo04_lang', l);
   render();
+}
+
+function setDifficulty(d) {
+  ui.aiDifficulty = d;
+  localStorage.setItem('ygo04_diff', d);
+  render();
+}
+
+function diffLabel(d) {
+  if (d === 'novice') return t(ui.lang, 'aiNovice');
+  if (d === 'master') return t(ui.lang, 'aiMaster');
+  return t(ui.lang, 'aiDuelist');
 }
 
 function showToast(msg) {
@@ -74,7 +94,7 @@ function triggerCutin(text, cardId = null, boss = false) {
   ui.cutinTimer = setTimeout(() => {
     ui.cutin = null;
     render();
-  }, 1250);
+  }, 1300);
 }
 
 function triggerDmgPop(delta) {
@@ -84,13 +104,53 @@ function triggerDmgPop(delta) {
   ui.dmgTimer = setTimeout(() => {
     ui.dmgPop = null;
     render();
-  }, 1100);
+  }, 1120);
+}
+
+function animateLpCounters(target0, target1) {
+  cancelAnimationFrame(ui.lpAnimRaf);
+  const start0 = ui.displayLp[0];
+  const start1 = ui.displayLp[1];
+  if (start0 === target0 && start1 === target1) return;
+
+  if (target0 < start0) ui.lpHitSide = 0;
+  else if (target1 < start1) ui.lpHitSide = 1;
+
+  const t0 = performance.now();
+  const dur = 440;
+  const step = (now) => {
+    const k = Math.min(1, (now - t0) / dur);
+    const ease = 1 - Math.pow(1 - k, 3);
+    ui.displayLp[0] = Math.round(start0 + (target0 - start0) * ease);
+    ui.displayLp[1] = Math.round(start1 + (target1 - start1) * ease);
+
+    const el0 = document.querySelector('[data-lp-player="0"]');
+    const el1 = document.querySelector('[data-lp-player="1"]');
+    if (el0) el0.textContent = String(ui.displayLp[0]);
+    if (el1) el1.textContent = String(ui.displayLp[1]);
+
+    if (k < 1) {
+      ui.lpAnimRaf = requestAnimationFrame(step);
+    } else {
+      ui.lpHitSide = null;
+    }
+  };
+  ui.lpAnimRaf = requestAnimationFrame(step);
 }
 
 function cardName(cardId, short = false) {
   const d = CARDS[cardId];
   if (!d) return cardId;
   return (short ? d.shortName?.[ui.lang] : d.name?.[ui.lang]) || d.name.en;
+}
+
+function getElementCenter(selector, fallbackX, fallbackY) {
+  const el = document.querySelector(selector);
+  if (el) {
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }
+  return { x: fallbackX, y: fallbackY };
 }
 
 // ==================== GAME LIFECYCLE ====================
@@ -100,6 +160,7 @@ function startSoloAi() {
   ui.mode = 'ai';
   ui.myPlayer = 0;
   ui.localState = createDuelState();
+  ui.displayLp = [8000, 8000];
   ui.selectedCardUid = null;
   ui.lastPhaseKey = '';
   ui.screen = 'duel';
@@ -111,6 +172,7 @@ function startPassPlay() {
   stopTimers();
   ui.mode = 'pass';
   ui.localState = createDuelState();
+  ui.displayLp = [8000, 8000];
   ui.myPlayer = ui.localState.turnPlayer;
   ui.selectedCardUid = null;
   ui.lastPhaseKey = '';
@@ -122,6 +184,7 @@ function startPassPlay() {
 function stopTimers() {
   clearTimeout(ui.aiTimer);
   clearInterval(ui.roomPollTimer);
+  cancelAnimationFrame(ui.lpAnimRaf);
   ui.aiTimer = null;
   ui.roomPollTimer = null;
 }
@@ -137,14 +200,16 @@ function syncLocalView() {
     }
   }
   ui.view = getPlayerView(ui.localState, ui.myPlayer);
-  handleViewEvents(ui.view);
+  const vfxAction = prepareViewEvents(ui.view);
   render();
+  firePostRenderVfx(vfxAction);
+  animateLpCounters(ui.view.players[0].lp, ui.view.players[1].lp);
 }
 
-function handleViewEvents(view) {
-  if (!view) return;
+function prepareViewEvents(view) {
+  if (!view) return null;
+  vfx.setContext('duel', view.turnPlayer === ui.myPlayer ? 'cyan' : 'crimson');
 
-  // Phase / Turn cut-in banners
   const phaseKey = `${view.turn}_${view.turnPlayer}_${view.phase}`;
   if (phaseKey !== ui.lastPhaseKey && view.winner === null) {
     ui.lastPhaseKey = phaseKey;
@@ -157,22 +222,21 @@ function handleViewEvents(view) {
   }
 
   const ev = view.lastEvent;
-  if (!ev || ev.seq === ui.lastEventSeq) return;
+  if (!ev || ev.seq === ui.lastEventSeq) return null;
   ui.lastEventSeq = ev.seq;
 
   if (ev.type === 'draw') sfx.draw();
   else if (ev.type === 'summon') {
     sfx.summon();
-    if (['bls', 'jinzo', 'parshath'].includes(ev.cardId)) {
-      triggerCutin(cardName(ev.cardId, true), ev.cardId, true);
-    }
+    const isBoss = ['bls', 'jinzo', 'parshath'].includes(ev.cardId);
+    if (isBoss) triggerCutin(cardName(ev.cardId, true), ev.cardId, true);
     if (ev.cardId) ui.hoveredCardId = ev.cardId;
   } else if (ev.type === 'set') sfx.set();
   else if (ev.type === 'activate') {
     sfx.activate();
     if (ev.cardId) {
       ui.hoveredCardId = ev.cardId;
-      if (['heavy_storm', 'pot_of_greed', 'torrential', 'ring', 'bottomless', 'sakuretsu', 'mirror_force', 'change_of_heart', 'lightning_vortex', 'swords'].includes(ev.cardId)) {
+      if (['heavy_storm', 'pot_of_greed', 'torrential', 'ring', 'bottomless', 'sakuretsu', 'change_of_heart', 'lightning_vortex', 'swords', 'painful_choice'].includes(ev.cardId)) {
         triggerCutin(cardName(ev.cardId, true), ev.cardId, false);
       }
     }
@@ -191,6 +255,34 @@ function handleViewEvents(view) {
   if (view.winner !== null) {
     if (view.winner === ui.myPlayer) sfx.win();
     else if (view.winner !== 'draw') sfx.lose();
+  }
+  return ev;
+}
+
+function firePostRenderVfx(ev) {
+  if (!ev) return;
+  const cx = window.innerWidth / 2;
+  const cy = window.innerHeight * 0.48;
+
+  if (ev.type === 'summon') {
+    const isBoss = ['bls', 'jinzo', 'parshath'].includes(ev.cardId);
+    const pos = getElementCenter(`[data-hover-id="${ev.cardId}"]`, cx, ev.player === ui.myPlayer ? cy + 80 : cy - 80);
+    vfx.spawnSummon(pos.x, pos.y, isBoss);
+  } else if (ev.type === 'activate') {
+    const isTrap = CARDS[ev.cardId]?.kind === 'trap';
+    vfx.spawnActivate(cx, ev.player === ui.myPlayer ? cy + 90 : cy - 90, isTrap);
+  } else if (ev.type === 'attack') {
+    const isMyAtk = ev.player === ui.myPlayer;
+    const p1 = getElementCenter(`[data-card-uid="${ev.attackerUid}"]`, cx, isMyAtk ? cy + 80 : cy - 80);
+    const targetSel = ev.targetUid
+      ? `[data-card-uid="${ev.targetUid}"]`
+      : (isMyAtk ? '.lp-plate.opp' : '.lp-plate:not(.opp)');
+    const p2 = getElementCenter(targetSel, cx, isMyAtk ? 90 : window.innerHeight - 130);
+    vfx.spawnAttack(p1.x, p1.y, p2.x, p2.y, isMyAtk);
+  } else if (ev.type === 'wipe') {
+    vfx.spawnBurst(cx, cy, 'destroy');
+  } else if (ev.type === 'fiber_jar') {
+    vfx.spawnFiberJar();
   }
 }
 
@@ -213,8 +305,10 @@ async function dispatchAction(action) {
       }
       if (data.view) {
         ui.view = data.view;
-        handleViewEvents(ui.view);
+        const ev = prepareViewEvents(ui.view);
         render();
+        firePostRenderVfx(ev);
+        animateLpCounters(ui.view.players[0].lp, ui.view.players[1].lp);
       }
     } catch {
       showToast('Network error');
@@ -240,6 +334,7 @@ function scheduleAiIfNeeded() {
     : ui.localState.turnPlayer === aiPlayer;
   if (!needsAi) return;
 
+  const delay = ui.aiDifficulty === 'master' ? 520 : ui.aiDifficulty === 'novice' ? 680 : 580;
   ui.aiTimer = setTimeout(() => {
     const act = chooseAiAction(ui.localState, aiPlayer, ui.aiDifficulty);
     if (act) {
@@ -250,7 +345,7 @@ function scheduleAiIfNeeded() {
       syncLocalView();
       scheduleAiIfNeeded();
     }
-  }, 560);
+  }, delay);
 }
 
 // ==================== ONLINE / LAN PVP ROOMS ====================
@@ -266,6 +361,7 @@ async function createPvpRoom() {
     ui.roomToken = data.token;
     ui.myPlayer = data.player;
     ui.roomStatus = data.status;
+    ui.displayLp = [8000, 8000];
     ui.screen = 'lobby';
     render();
     startRoomPolling();
@@ -290,6 +386,7 @@ async function joinPvpRoom(codeInput) {
     ui.roomToken = data.token;
     ui.myPlayer = data.player;
     ui.roomStatus = data.status;
+    ui.displayLp = [8000, 8000];
     if (data.view) {
       ui.view = data.view;
       ui.screen = 'duel';
@@ -323,8 +420,10 @@ function startRoomPolling() {
           ui.screen = 'duel';
           render();
         } else if (changed) {
-          handleViewEvents(ui.view);
+          const ev = prepareViewEvents(ui.view);
           render();
+          firePostRenderVfx(ev);
+          animateLpCounters(ui.view.players[0].lp, ui.view.players[1].lp);
         }
       }
     } catch {}
@@ -357,14 +456,16 @@ async function fetchLanInfo() {
 // ==================== RENDERING ====================
 
 function render() {
-  let html = '<div class="arena-bg-fx"></div>';
-  if (ui.screen === 'menu') html += renderMenu();
-  else if (ui.screen === 'lobby') html += renderLobby();
-  else html += renderDuel();
+  if (ui.screen !== 'duel') vfx.setContext('menu', 'cyan');
+
+  let html = '';
+  if (ui.screen === 'menu') html = renderMenu();
+  else if (ui.screen === 'lobby') html = renderLobby();
+  else html = renderDuel();
 
   if (ui.cutin) {
     html += `<div class="md-cutin ${ui.cutin.boss ? 'boss' : ''}">
-      ${ui.cutin.cardId ? `<div class="md-cutin-card">${renderCardImage(ui.cutin.cardId, cardName(ui.cutin.cardId))}</div>` : ''}
+      ${ui.cutin.cardId ? `<div class="md-cutin-art"><img src="${getArtUrl(ui.cutin.cardId)}" class="ygo-art-img" alt="" /></div>` : ''}
       <div class="md-cutin-text">${escapeHtml(ui.cutin.text)}</div>
     </div>`;
   }
@@ -386,8 +487,8 @@ function render() {
   bindEvents();
 }
 
-function renderLangSwitcher() {
-  return `<div class="lang-switcher">
+function renderLangPill() {
+  return `<div class="lang-pill">
     <button class="lang-btn ${ui.lang === 'zh' ? 'active' : ''}" data-lang="zh">中文</button>
     <button class="lang-btn ${ui.lang === 'en' ? 'active' : ''}" data-lang="en">EN</button>
     <button class="lang-btn ${ui.lang === 'ja' ? 'active' : ''}" data-lang="ja">日本語</button>
@@ -396,80 +497,115 @@ function renderLangSwitcher() {
 
 function renderMenu() {
   const showcase = ['jinzo', 'pot_of_greed', 'bls', 'ddwl', 'ring'];
-  return `<div class="menu-screen">
-    <div class="menu-topbar">
-      ${renderLangSwitcher()}
-      <div style="display:flex;gap:6px">
-        ${ui.lanUrls.length > 0 ? `<button class="icon-btn" id="btnShowLan">📱 ${t(ui.lang, 'showQr')}</button>` : ''}
-        <button class="icon-btn" id="btnToggleMute">${sfx.muted ? '🔇' : '🔊'}</button>
-      </div>
-    </div>
+  const diffHintKey = ui.aiDifficulty === 'novice' ? 'aiNoviceDesc' : ui.aiDifficulty === 'master' ? 'aiMasterDesc' : 'aiDuelistDesc';
 
-    <div class="hero-banner">
-      <div class="hero-card-fan">
-        ${showcase.map((id) => `<div class="hero-fan-card" data-inspect="${id}">${renderCardImage(id, cardName(id))}</div>`).join('')}
+  return `<div class="lobby-shell">
+    <header class="lobby-nav">
+      <div class="brand-mark">
+        <span class="brand-prism">${ICONS.prism}</span>
+        <span>YGO · 04 FORMAT</span>
       </div>
-      <h1 class="hero-title">${t(ui.lang, 'appTitle')}</h1>
-      <p class="hero-sub">${t(ui.lang, 'appSubtitle')}</p>
-      <div class="hero-badges">
-        <span class="badge">⚡ ${t(ui.lang, 'priorityBadge')}</span>
-        <span class="badge cyan">🃏 ${t(ui.lang, 'statsSummary')}</span>
+      <div style="display:flex;align-items:center;gap:6px">
+        ${renderLangPill()}
+        ${ui.lanUrls.length > 0 ? `<button class="icon-btn" id="btnShowLan" title="${t(ui.lang, 'showQr')}">${ICONS.wifi}</button>` : ''}
+        <button class="icon-btn" id="btnToggleMute" title="${sfx.muted ? t(ui.lang, 'soundOff') : t(ui.lang, 'soundOn')}">${sfx.muted ? ICONS.soundOff : ICONS.soundOn}</button>
       </div>
-    </div>
+    </header>
 
-    <button class="md-tile primary" id="btnSoloAi">
-      <div class="md-tile-icon">⚔️</div>
-      <div>
-        <div class="md-tile-title">${t(ui.lang, 'menuVsAi')}</div>
-        <div class="md-tile-desc">${t(ui.lang, 'menuVsAiDesc')}</div>
+    <section class="lobby-hero">
+      <div class="hero-fan-stage">
+        ${showcase.map((id) => `<div class="hero-showcase-card" data-inspect="${id}">${renderAuthenticCard(id, ui.lang, 'hand', { foil: true })}</div>`).join('')}
       </div>
-    </button>
+      <div class="hero-copy">
+        <span class="hero-eyebrow">${ICONS.bolt} ${t(ui.lang, 'priorityBadge')}</span>
+        <h1 class="hero-title">${t(ui.lang, 'appTitle')}</h1>
+        <p class="hero-sub">${t(ui.lang, 'appSubtitle')} · ${t(ui.lang, 'statsSummary')}</p>
+      </div>
+    </section>
 
-    <div class="room-panel">
-      <div style="display:flex;align-items:center;gap:12px">
-        <div class="md-tile-icon" style="border-color:rgba(169,110,255,0.5)">🌐</div>
-        <div>
-          <div class="md-tile-title">${t(ui.lang, 'menuPvpRoom')}</div>
-          <div class="md-tile-desc">${t(ui.lang, 'menuPvpRoomDesc')}</div>
+    <section class="lobby-grid">
+      <!-- Solo Duel Panel with 3-Tier Difficulty Selector -->
+      <div class="solo-panel">
+        <div class="panel-head">
+          <div class="panel-title-wrap">
+            <div class="panel-ico gold">${ICONS.swords}</div>
+            <div>
+              <div class="panel-title">${t(ui.lang, 'menuVsAi')}</div>
+              <div class="panel-desc">${t(ui.lang, 'menuVsAiDesc')}</div>
+            </div>
+          </div>
+          <span class="badge">${t(ui.lang, 'aiDifficulty')}</span>
+        </div>
+
+        <div class="diff-selector">
+          <button class="diff-card tier-novice ${ui.aiDifficulty === 'novice' ? 'active' : ''}" data-diff="novice">
+            <div class="diff-stars">${ICONS.star}</div>
+            <div class="diff-name">${t(ui.lang, 'aiNovice')}</div>
+          </button>
+          <button class="diff-card tier-duelist ${ui.aiDifficulty === 'duelist' ? 'active' : ''}" data-diff="duelist">
+            <div class="diff-stars">${ICONS.star}${ICONS.star}</div>
+            <div class="diff-name">${t(ui.lang, 'aiDuelist')}</div>
+          </button>
+          <button class="diff-card tier-master ${ui.aiDifficulty === 'master' ? 'active' : ''}" data-diff="master">
+            <div class="diff-stars">${ICONS.star}${ICONS.star}${ICONS.star}</div>
+            <div class="diff-name">${t(ui.lang, 'aiMaster')}</div>
+          </button>
+        </div>
+
+        <div class="diff-hint">${escapeHtml(t(ui.lang, diffHintKey))}</div>
+
+        <button class="cta-duel-btn" id="btnSoloAi">
+          ${ICONS.swords} <span>${t(ui.lang, 'startDuelBtn')} · ${escapeHtml(diffLabel(ui.aiDifficulty))}</span>
+        </button>
+      </div>
+
+      <!-- Right Side: Online PvP Room + Pass&Play + 04 Codex -->
+      <div class="lobby-side-col">
+        <div class="glass-panel">
+          <div class="panel-title-wrap">
+            <div class="panel-ico violet">${ICONS.globe}</div>
+            <div>
+              <div class="panel-title" style="font-size:14.5px">${t(ui.lang, 'menuPvpRoom')}</div>
+              <div class="panel-desc">${t(ui.lang, 'menuPvpRoomDesc')}</div>
+            </div>
+          </div>
+          <div class="room-row">
+            <button class="btn gold" id="btnCreateRoom" style="flex:1">${ICONS.spark} ${t(ui.lang, 'createRoom')}</button>
+          </div>
+          <div class="room-row">
+            <input class="text-input" id="roomCodeInput" maxlength="4" placeholder="${t(ui.lang, 'roomCodePlaceholder')}" />
+            <button class="btn cyan" id="btnJoinRoom">${t(ui.lang, 'joinRoom')}</button>
+          </div>
+        </div>
+
+        <div class="secondary-actions">
+          <button class="mini-mode-btn" id="btnPassPlay">
+            <div class="panel-ico">${ICONS.users}</div>
+            <div class="mini-mode-title">${t(ui.lang, 'menuPassPlay')}</div>
+            <div class="mini-mode-desc">${t(ui.lang, 'menuPassPlayDesc')}</div>
+          </button>
+          <button class="mini-mode-btn" id="btnOpenGuide">
+            <div class="panel-ico gold">${ICONS.book}</div>
+            <div class="mini-mode-title">${t(ui.lang, 'menuRules')}</div>
+            <div class="mini-mode-desc">${t(ui.lang, 'menuRulesDesc')}</div>
+          </button>
         </div>
       </div>
-      <div class="room-row">
-        <button class="btn gold" id="btnCreateRoom" style="flex:1">${t(ui.lang, 'createRoom')}</button>
-      </div>
-      <div class="room-row">
-        <input class="text-input" id="roomCodeInput" maxlength="4" placeholder="${t(ui.lang, 'roomCodePlaceholder')}" />
-        <button class="btn cyan" id="btnJoinRoom">${t(ui.lang, 'joinRoom')}</button>
-      </div>
-    </div>
-
-    <button class="md-tile" id="btnPassPlay">
-      <div class="md-tile-icon">📱</div>
-      <div>
-        <div class="md-tile-title">${t(ui.lang, 'menuPassPlay')}</div>
-        <div class="md-tile-desc">${t(ui.lang, 'menuPassPlayDesc')}</div>
-      </div>
-    </button>
-
-    <button class="md-tile" id="btnOpenGuide">
-      <div class="md-tile-icon">📖</div>
-      <div>
-        <div class="md-tile-title">${t(ui.lang, 'menuRules')}</div>
-        <div class="md-tile-desc">${t(ui.lang, 'menuRulesDesc')}</div>
-      </div>
-    </button>
+    </section>
   </div>`;
 }
 
 function renderLobby() {
   const inviteUrl = `${location.origin}/?room=${ui.roomCode}`;
-  return `<div class="menu-screen" style="justify-content:center">
-    <div class="hero-banner">
-      <h2 class="hero-title">${t(ui.lang, 'roomCodeLabel')}</h2>
-      <div style="font-size:48px;font-weight:900;letter-spacing:10px;color:#fff4cc;margin:14px 0;text-shadow:0 0 24px rgba(56,214,255,0.75)">${ui.roomCode}</div>
+  return `<div class="lobby-shell" style="justify-content:center;max-width:520px">
+    <div class="glass-panel" style="text-align:center;padding:24px;border-top:2px solid var(--gold)">
+      <div class="panel-ico violet" style="margin:0 auto">${ICONS.globe}</div>
+      <h2 class="hero-title" style="font-size:20px">${t(ui.lang, 'roomCodeLabel')}</h2>
+      <div style="font-size:48px;font-weight:900;letter-spacing:10px;color:#fff4cc;margin:8px 0;text-shadow:0 0 24px rgba(56,220,255,0.75)">${ui.roomCode}</div>
       <p class="hero-sub">${t(ui.lang, 'roomWaiting')}</p>
-      <div style="font-size:11.5px;color:var(--cyan);word-break:break-all;background:rgba(0,0,0,0.45);padding:9px;border-radius:6px;border:1px solid var(--line-blue);margin:10px 0">${escapeHtml(inviteUrl)}</div>
-      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px">
-        <button class="btn gold" id="btnCopyInvite">📋 ${t(ui.lang, 'copyLink')}</button>
+      <div style="font-size:11.5px;color:var(--cyan);word-break:break-all;background:rgba(0,0,0,0.45);padding:9px;border-radius:6px;border:1px solid var(--border-cyan)">${escapeHtml(inviteUrl)}</div>
+      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:8px">
+        <button class="btn gold" id="btnCopyInvite">${ICONS.copy} ${t(ui.lang, 'copyLink')}</button>
         <button class="btn" id="btnBackMenu">${t(ui.lang, 'backHome')}</button>
       </div>
     </div>
@@ -479,20 +615,9 @@ function renderLobby() {
 function renderSideInspector() {
   const id = ui.hoveredCardId || 'bls';
   const def = CARDS[id] || CARDS.bls;
-  const sub = def.kind === 'monster'
-    ? `${ATTRIBUTES[def.attribute]?.[ui.lang]} · ${RACES[def.race]?.[ui.lang]} · ★${def.level}`
-    : (def.kind === 'spell' ? SPELL_SUBTYPES[def.subtype]?.[ui.lang] : TRAP_SUBTYPES[def.subtype]?.[ui.lang]);
-
   return `<aside class="md-side-inspector" id="sideInspector">
-    <div class="side-card-frame">${renderCardImage(def.id, def.name[ui.lang])}</div>
-    <div class="side-card-title">${escapeHtml(def.name[ui.lang])}</div>
-    <div class="side-card-meta">
-      <span>${escapeHtml(sub)}</span>
-      ${def.kind === 'monster' ? `<span style="color:var(--cyan)">${t(ui.lang, 'atkLabel')} ${def.atk} / ${t(ui.lang, 'defLabel')} ${def.def}</span>` : ''}
-      ${def.preErrata ? `<span class="badge red">${t(ui.lang, 'preErrataBadge')}</span>` : ''}
-    </div>
-    <div class="side-card-text">${escapeHtml(def.text[ui.lang])}</div>
-    <div class="side-card-tip">💡 ${escapeHtml(def.tip[ui.lang])}</div>
+    <div class="side-card-stage">${renderAuthenticCard(def.id, ui.lang, 'full')}</div>
+    <div class="side-card-tip"><strong>04 TIP:</strong> ${escapeHtml(def.tip[ui.lang])}</div>
   </aside>`;
 }
 
@@ -505,7 +630,9 @@ function renderDuel() {
   const oppPl = v.players[enemy];
 
   const myLabel = ui.mode === 'pass' ? t(ui.lang, me === 0 ? 'player1' : 'player2') : t(ui.lang, 'you');
-  const oppLabel = ui.mode === 'pass' ? t(ui.lang, enemy === 0 ? 'player1' : 'player2') : t(ui.lang, 'opponent');
+  const oppLabel = ui.mode === 'pass'
+    ? t(ui.lang, enemy === 0 ? 'player1' : 'player2')
+    : (ui.mode === 'ai' ? `AI · ${diffLabel(ui.aiDifficulty)}` : t(ui.lang, 'opponent'));
 
   const isMyTurn = v.turnPlayer === me;
   const isMyPrompt = v.pending && v.pending.player === me;
@@ -535,26 +662,25 @@ function renderDuel() {
     ${renderSideInspector()}
 
     <div class="md-stage">
-      <!-- Top Bar + Opponent Master Duel Plate -->
       <div class="md-top-cluster">
         <div class="md-util-bar">
-          <span class="md-brand-chip">YU-GI-OH! 04 MASTER ARENA ${ui.roomCode ? `· #${ui.roomCode}` : ''}</span>
+          <span class="md-brand-chip">${ICONS.prism} <span>04 ARENA ${ui.roomCode ? `· #${ui.roomCode}` : ''}</span></span>
           <div style="display:flex;gap:4px;align-items:center">
-            <button class="icon-btn" id="btnToggleLog" title="${t(ui.lang, 'duelLog')}">📜</button>
-            <button class="icon-btn" id="btnOpenGuideDuel" title="${t(ui.lang, 'menuRules')}">📖</button>
-            <button class="icon-btn" id="btnToggleMute">${sfx.muted ? '🔇' : '🔊'}</button>
+            <button class="icon-btn" id="btnToggleLog" title="${t(ui.lang, 'duelLog')}">${ICONS.log}</button>
+            <button class="icon-btn" id="btnOpenGuideDuel" title="${t(ui.lang, 'menuRules')}">${ICONS.book}</button>
+            <button class="icon-btn" id="btnToggleMute">${sfx.muted ? ICONS.soundOff : ICONS.soundOn}</button>
             <button class="icon-btn" id="btnCycleLang">${ui.lang.toUpperCase()}</button>
-            <button class="icon-btn" id="btnBackMenu">✕</button>
+            <button class="icon-btn" id="btnBackMenu">${ICONS.close}</button>
           </div>
         </div>
 
         <div class="md-hud-row">
-          <div class="lp-plate opp">
-            <div class="lp-crest">OP</div>
+          <div class="lp-plate opp ${ui.lpHitSide === enemy ? 'lp-hit' : ''}">
+            <div class="lp-crest">${ui.mode === 'ai' ? 'AI' : 'OP'}</div>
             <div class="lp-meta">
               <div class="lp-header-line">
-                <span class="lp-label">${oppLabel}</span>
-                <span class="lp-value ${oppPl.lp <= 2000 ? 'danger' : ''}">${oppPl.lp}</span>
+                <span class="lp-label">${escapeHtml(oppLabel)}</span>
+                <span class="lp-value ${oppPl.lp <= 2000 ? 'danger' : ''}" data-lp-player="${enemy}">${ui.displayLp[enemy]}</span>
               </div>
               <div class="lp-bar-bg"><div class="lp-bar-fill ${oppPl.lp <= 2000 ? 'danger' : ''}" style="width:${Math.min(100, (oppPl.lp / 8000) * 100)}%"></div></div>
             </div>
@@ -579,7 +705,6 @@ function renderDuel() {
       <!-- 3D Perspective Master Duel Field Mat -->
       <div class="md-field-viewport">
         <div class="md-mat-3d">
-          <!-- Left Flank (Mirrored Master Duel Symmetry): Opp Deck + Opp GY (top) & Player Banished (bottom) -->
           <div class="mat-flank">
             <div class="flank-half">
               <div class="pile-slot deck-pile" title="${t(ui.lang, 'deck')}" style="max-height:46%">
@@ -588,71 +713,64 @@ function renderDuel() {
                 <span class="pile-count">${oppPl.deckCount}</span>
               </div>
               <div class="pile-slot gy-pile" data-zone-view="opp_gy" title="${t(ui.lang, 'oppGy')}" style="max-height:46%">
-                ${oppTopGy ? renderCardImage(oppTopGy.cardId) : ''}
+                ${oppTopGy ? renderAuthenticCard(oppTopGy.cardId, ui.lang, 'thumb') : ''}
                 <span class="pile-label">${t(ui.lang, 'gy')}</span>
                 <span class="pile-count">${oppPl.gy.length}</span>
               </div>
             </div>
             <div class="flank-half">
               <div class="pile-slot ban-pile" data-zone-view="my_ban" title="${t(ui.lang, 'myBanished')}" style="max-height:52%">
-                ${myTopBan ? renderCardImage(myTopBan.cardId) : ''}
+                ${myTopBan ? renderAuthenticCard(myTopBan.cardId, ui.lang, 'thumb') : ''}
                 <span class="pile-label">${t(ui.lang, 'banished')}</span>
                 <span class="pile-count">${myPl.banished.length}</span>
               </div>
             </div>
           </div>
 
-          <!-- Center 5-Column Duel Grid -->
           <div class="mat-center">
-            <!-- Opponent S/T -->
             <div class="zone-row">
               ${[4, 3, 2, 1, 0].map((i) => renderFieldSlot(oppPl.st[i], true, true, actionableUids, targetableUids)).join('')}
             </div>
-            <!-- Opponent Monsters -->
             <div class="zone-row">
               ${[4, 3, 2, 1, 0].map((i) => renderFieldSlot(oppPl.monsters[i], true, false, actionableUids, targetableUids)).join('')}
             </div>
 
-            <!-- Master Duel Phase Strip -->
             <div class="md-phase-seam">
               <div class="phase-track">
                 <span class="turn-chip">T${v.turn}</span>
                 ${phaseOrder.map((ph) => `<span class="phase-pip ${v.phase === ph ? 'active' : ''}">${phaseShort[ph]}</span>`).join('')}
-                ${v.jinzoActive ? `<span class="badge red">⚡ ${t(ui.lang, 'jinzoActive')}</span>` : ''}
-                ${oppSwords ? `<span class="badge cyan">🗡️ ${oppSwords.swordsTurnsLeft}</span>` : ''}
-                ${mySwords ? `<span class="badge">🛡️ ${mySwords.swordsTurnsLeft}</span>` : ''}
+                ${v.jinzoActive ? `<span class="badge red">${ICONS.bolt} ${t(ui.lang, 'jinzoActive')}</span>` : ''}
+                ${oppSwords ? `<span class="badge cyan">${ICONS.shield} ${oppSwords.swordsTurnsLeft}</span>` : ''}
+                ${mySwords ? `<span class="badge">${ICONS.shield} ${mySwords.swordsTurnsLeft}</span>` : ''}
               </div>
               <div class="phase-actions">
-                ${v.turn === 1 && isMyTurn ? `<span class="badge" style="white-space:nowrap">${t(ui.lang, 'firstTurnNoAtk')}</span>` : ''}
-                ${canToBp ? `<button class="btn gold sm" data-open-act="to_bp">⚔️ ${t(ui.lang, 'toBP')}</button>` : ''}
+                ${v.turn === 1 && isMyTurn ? `<span class="badge">${t(ui.lang, 'firstTurnNoAtk')}</span>` : ''}
+                ${canToBp ? `<button class="btn gold sm" data-open-act="to_bp">${ICONS.swords} ${t(ui.lang, 'toBP')}</button>` : ''}
                 ${canToMp2 ? `<button class="btn cyan sm" data-open-act="to_mp2">${t(ui.lang, 'toMP2')}</button>` : ''}
                 ${canEnd ? `<button class="btn danger sm" data-open-act="end_turn">${t(ui.lang, 'endTurn')}</button>` : ''}
                 ${!isMyTurn && !isMyPrompt && v.winner === null ? `<span style="font-size:10.5px;color:var(--cyan);font-weight:800">${t(ui.lang, 'oppTurnWait')}</span>` : ''}
               </div>
             </div>
 
-            <!-- Player Monsters -->
             <div class="zone-row">
               ${[0, 1, 2, 3, 4].map((i) => renderFieldSlot(myPl.monsters[i], false, false, actionableUids, targetableUids)).join('')}
             </div>
-            <!-- Player S/T -->
             <div class="zone-row">
               ${[0, 1, 2, 3, 4].map((i) => renderFieldSlot(myPl.st[i], false, true, actionableUids, targetableUids)).join('')}
             </div>
           </div>
 
-          <!-- Right Flank (Mirrored Master Duel Symmetry): Opp Banished (top) & Player GY + Player Deck (bottom) -->
           <div class="mat-flank">
             <div class="flank-half">
               <div class="pile-slot ban-pile" data-zone-view="opp_ban" title="${t(ui.lang, 'oppBanished')}" style="max-height:52%">
-                ${oppTopBan ? renderCardImage(oppTopBan.cardId) : ''}
+                ${oppTopBan ? renderAuthenticCard(oppTopBan.cardId, ui.lang, 'thumb') : ''}
                 <span class="pile-label">${t(ui.lang, 'banished')}</span>
                 <span class="pile-count">${oppPl.banished.length}</span>
               </div>
             </div>
             <div class="flank-half">
               <div class="pile-slot gy-pile" data-zone-view="my_gy" title="${t(ui.lang, 'myGy')}" style="max-height:46%">
-                ${myTopGy ? renderCardImage(myTopGy.cardId) : ''}
+                ${myTopGy ? renderAuthenticCard(myTopGy.cardId, ui.lang, 'thumb') : ''}
                 <span class="pile-label">${t(ui.lang, 'gy')}</span>
                 <span class="pile-count">${myPl.gy.length}</span>
               </div>
@@ -666,15 +784,15 @@ function renderDuel() {
         </div>
       </div>
 
-      <!-- Bottom Player LP Plate + Master Duel Fanned Hand -->
+      <!-- Bottom Player LP Plate + Fanned Dynamic Hand -->
       <div class="md-bottom-cluster">
         <div class="md-hud-row" style="padding-bottom:0">
-          <div class="lp-plate">
+          <div class="lp-plate ${ui.lpHitSide === me ? 'lp-hit' : ''}">
             <div class="lp-crest">04</div>
             <div class="lp-meta">
               <div class="lp-header-line">
-                <span class="lp-label">${myLabel}</span>
-                <span class="lp-value ${myPl.lp <= 2000 ? 'danger' : ''}">${myPl.lp}</span>
+                <span class="lp-label">${escapeHtml(myLabel)}</span>
+                <span class="lp-value ${myPl.lp <= 2000 ? 'danger' : ''}" data-lp-player="${me}">${ui.displayLp[me]}</span>
               </div>
               <div class="lp-bar-bg"><div class="lp-bar-fill ${myPl.lp <= 2000 ? 'danger' : ''}" style="width:${Math.min(100, (myPl.lp / 8000) * 100)}%"></div></div>
             </div>
@@ -686,7 +804,7 @@ function renderDuel() {
               <button class="mobile-pile-chip" data-zone-view="my_gy">${t(ui.lang, 'gy')}<span>${myPl.gy.length}</span></button>
               <button class="mobile-pile-chip ban" data-zone-view="my_ban">${t(ui.lang, 'banished')}<span>${myPl.banished.length}</span></button>
             </div>
-            ${v.winner === null ? `<button class="icon-btn" id="btnSurrender" title="${t(ui.lang, 'surrender')}">🏳️</button>` : ''}
+            ${v.winner === null ? `<button class="icon-btn" id="btnSurrender" title="${t(ui.lang, 'surrender')}">${ICONS.flag}</button>` : ''}
           </div>
         </div>
 
@@ -697,7 +815,7 @@ function renderDuel() {
             const isSel = ui.selectedCardUid === c.uid;
             return `<div class="hand-card ${isAct || isTgt ? 'actionable' : ''} ${isSel ? 'selected' : ''}"
               data-card-uid="${c.uid}" data-hover-id="${c.cardId}">
-              ${renderCardImage(c.cardId, cardName(c.cardId))}
+              ${renderAuthenticCard(c.cardId, ui.lang, 'hand')}
             </div>`;
           }).join('')}
           ${myPl.hand.length === 0 ? `<div style="margin:auto;color:var(--text-dim);font-size:12px">${t(ui.lang, 'emptyZone')}</div>` : ''}
@@ -718,8 +836,8 @@ function renderFieldSlot(card, isOppSide, isStZone, actionableUids, targetableUi
   const isAct = !isTarget && actionableUids.has(card.uid);
   const isSel = ui.selectedCardUid === card.uid;
   const isDef = !isStZone && card.pos === 'DEF';
+  const justEntered = card.summonedTurn === ui.view?.turn && ui.view?.lastEvent?.type === 'summon' && ui.view?.lastEvent?.cardId === card.cardId;
 
-  // Opponent face-down card
   if (card.hidden) {
     return `<div class="${slotCls}">
       <div class="field-card ${isDef ? 'def-pos' : ''} ${isTarget ? 'targetable' : ''}" data-card-uid="${card.uid}">
@@ -736,18 +854,18 @@ function renderFieldSlot(card, isOppSide, isStZone, actionableUids, targetableUi
   const isNerfed = def.kind === 'monster' && atk < def.atk;
 
   return `<div class="${slotCls}">
-    <div class="field-card ${isDef ? 'def-pos' : ''} ${isAct ? 'actionable' : ''} ${isTarget ? 'targetable' : ''} ${isSel ? 'selected' : ''}"
+    <div class="field-card ${isDef ? 'def-pos' : ''} ${isAct ? 'actionable' : ''} ${isTarget ? 'targetable' : ''} ${isSel ? 'selected' : ''} ${justEntered ? 'just-entered' : ''}"
       data-card-uid="${card.uid}" data-hover-id="${card.cardId}">
       <div class="field-card-visual">
-        ${isOwnFaceDown ? renderCardBackImage() : renderCardImage(card.cardId, cardName(card.cardId))}
+        ${isOwnFaceDown ? renderCardBackImage() : renderAuthenticCard(card.cardId, ui.lang, 'field', { effectiveAtk: atk, effectiveDef: df })}
       </div>
       ${isOwnFaceDown ? `<span class="md-own-set-tag">${escapeHtml(cardName(card.cardId, true))}</span>` : ''}
       ${!isOwnFaceDown && def.kind === 'monster' ? `
         <span class="md-stat-pill ${isDef ? 'def-mode' : ''} ${isBoosted ? 'boosted' : ''} ${isNerfed ? 'nerfed' : ''}">
           ${isDef ? `${df}` : `${atk}`}
         </span>` : ''}
-      ${card.counters > 0 ? `<span class="md-badge-float">✦${card.counters}</span>` : ''}
-      ${card.cardId === 'swords' && card.swordsTurnsLeft > 0 ? `<span class="md-badge-float">⏳${card.swordsTurnsLeft}</span>` : ''}
+      ${card.counters > 0 ? `<span class="md-badge-float">${card.counters}</span>` : ''}
+      ${card.cardId === 'swords' && card.swordsTurnsLeft > 0 ? `<span class="md-badge-float">${card.swordsTurnsLeft}T</span>` : ''}
     </div>
   </div>`;
 }
@@ -763,19 +881,30 @@ function renderFloatingCommandBar() {
   if (ui.selectedCardUid) {
     const acts = v.legalActions.filter((a) => a.cardUid === ui.selectedCardUid);
     const card = findCardInView(v, ui.selectedCardUid);
-    if (!card) return '';
-    const title = card.hidden ? '???' : cardName(card.cardId);
+    if (!card || card.hidden) return '';
+    const def = CARDS[card.cardId];
+    const metaStr = def.kind === 'monster'
+      ? `${ATTRIBUTES[def.attribute]?.[ui.lang]} · ${RACES[def.race]?.[ui.lang]} · Lv${def.level} · ${t(ui.lang, 'atkLabel')} ${card.effectiveAtk ?? def.atk} / ${t(ui.lang, 'defLabel')} ${card.effectiveDef ?? def.def}`
+      : (def.kind === 'spell' ? SPELL_SUBTYPES[def.subtype]?.[ui.lang] : TRAP_SUBTYPES[def.subtype]?.[ui.lang]);
+
     return `<div class="md-command-bar">
-      <div class="md-command-head">
-        <div class="md-command-title">${escapeHtml(title)}</div>
-        <div style="display:flex;gap:5px">
-          ${!card.hidden ? `<button class="btn sm" data-inspect="${card.cardId}">🔍</button>` : ''}
-          <button class="btn sm" id="btnCancelSel">✕</button>
+      <div class="cmd-card-preview">
+        <div class="cmd-thumb" data-inspect="${card.cardId}">${renderAuthenticCard(card.cardId, ui.lang, 'thumb')}</div>
+        <div class="cmd-info">
+          <div class="md-command-head">
+            <div class="md-command-title">${escapeHtml(def.name[ui.lang])}</div>
+            <div style="display:flex;gap:4px">
+              <button class="btn sm" data-inspect="${card.cardId}">${ICONS.search}</button>
+              <button class="btn sm" id="btnCancelSel">${ICONS.close}</button>
+            </div>
+          </div>
+          <div class="md-command-meta">${escapeHtml(metaStr)}</div>
+          <div class="md-command-desc">${escapeHtml(def.text[ui.lang])}</div>
         </div>
       </div>
       <div class="md-command-btns">
         ${acts.map((a) => `<button class="btn ${a.type === 'declare_attack' || a.type === 'special_summon_bls' ? 'gold' : 'cyan'} sm" data-card-action='${JSON.stringify(a)}'>${labelForAction(a, card)}</button>`).join('')}
-        ${acts.length === 0 ? `<span class="md-command-sub">${card.hidden ? '' : escapeHtml(CARDS[card.cardId].tip[ui.lang])}</span>` : ''}
+        ${acts.length === 0 ? `<span class="md-command-sub">${escapeHtml(def.tip[ui.lang])}</span>` : ''}
       </div>
     </div>`;
   }
@@ -785,19 +914,19 @@ function renderFloatingCommandBar() {
 
 function labelForAction(a, card) {
   switch (a.type) {
-    case 'normal_summon': return `⚔️ ${t(ui.lang, 'normalSummon')}`;
-    case 'set_monster': return `🛡️ ${t(ui.lang, 'setMonster')}`;
-    case 'tribute_summon': return `👑 ${t(ui.lang, 'tributeSummon')}`;
-    case 'tribute_set': return `👑 ${t(ui.lang, 'tributeSet')}`;
-    case 'special_summon_bls': return `✨ ${t(ui.lang, 'specialSummon')}`;
-    case 'flip_summon': return `🔄 ${t(ui.lang, 'flipSummon')}`;
-    case 'change_pos': return card.pos === 'ATK' ? `🛡️ ${t(ui.lang, 'toDefense')}` : `⚔️ ${t(ui.lang, 'toAttack')}`;
-    case 'activate_spell': return `✨ ${t(ui.lang, 'activateSpell')}`;
-    case 'set_st': return `🔒 ${t(ui.lang, 'setSpellTrap')}`;
+    case 'normal_summon': return `${ICONS.swords} ${t(ui.lang, 'normalSummon')}`;
+    case 'set_monster': return `${ICONS.shield} ${t(ui.lang, 'setMonster')}`;
+    case 'tribute_summon': return `${ICONS.crown} ${t(ui.lang, 'tributeSummon')}`;
+    case 'tribute_set': return `${ICONS.crown} ${t(ui.lang, 'tributeSet')}`;
+    case 'special_summon_bls': return `${ICONS.spark} ${t(ui.lang, 'specialSummon')}`;
+    case 'flip_summon': return `${ICONS.refresh} ${t(ui.lang, 'flipSummon')}`;
+    case 'change_pos': return card.pos === 'ATK' ? `${ICONS.shield} ${t(ui.lang, 'toDefense')}` : `${ICONS.swords} ${t(ui.lang, 'toAttack')}`;
+    case 'activate_spell': return `${ICONS.spark} ${t(ui.lang, 'activateSpell')}`;
+    case 'set_st': return `${ICONS.lock} ${t(ui.lang, 'setSpellTrap')}`;
     case 'activate_trap_free':
     case 'activate_bp_st':
-    case 'activate_ignition': return `⚡ ${t(ui.lang, 'activate')}`;
-    case 'declare_attack': return `⚔️ ${t(ui.lang, 'attack')}`;
+    case 'activate_ignition': return `${ICONS.bolt} ${t(ui.lang, 'activate')}`;
+    case 'declare_attack': return `${ICONS.swords} ${t(ui.lang, 'attack')}`;
     default: return a.type;
   }
 }
@@ -809,11 +938,11 @@ function renderPendingPrompt(p) {
   const oppPl = v.players[opp(me)];
 
   if (p.type === 'summon_priority') {
-    return `<div class="md-command-bar">
-      <div class="md-command-title">⚡ ${t(ui.lang, 'priorityBadge')}</div>
+    return `<div class="md-command-bar top-dock">
+      <div class="md-command-title">${ICONS.bolt} ${t(ui.lang, 'priorityBadge')}</div>
       <div class="md-command-sub">${t(ui.lang, 'promptPriority', { card: cardName(p.cardId) })}</div>
       <div class="md-command-btns">
-        <button class="btn gold" data-pend='{"yes":true}'>⚡ ${t(ui.lang, 'yes')}</button>
+        <button class="btn gold" data-pend='{"yes":true}'>${ICONS.bolt} ${t(ui.lang, 'yes')}</button>
         <button class="btn" data-pend='{"yes":false}'>${t(ui.lang, 'pass')}</button>
       </div>
     </div>`;
@@ -826,8 +955,8 @@ function renderPendingPrompt(p) {
       ddwl_banish: 'promptDdwl',
       serpent_return: 'promptSerpent',
     };
-    return `<div class="md-command-bar">
-      <div class="md-command-title">⚡ ${t(ui.lang, keyMap[p.type])}</div>
+    return `<div class="md-command-bar top-dock">
+      <div class="md-command-title">${ICONS.bolt} ${t(ui.lang, keyMap[p.type])}</div>
       <div class="md-command-btns">
         <button class="btn gold" data-pend='{"yes":true}'>${t(ui.lang, 'yes')}</button>
         <button class="btn" data-pend='{"yes":false}'>${t(ui.lang, 'no')}</button>
@@ -836,7 +965,7 @@ function renderPendingPrompt(p) {
   }
 
   if (p.type === 'don_choice') {
-    return `<div class="md-command-bar">
+    return `<div class="md-command-bar top-dock">
       <div class="md-command-title">${t(ui.lang, 'promptDon')}</div>
       <div class="md-command-btns">
         <button class="btn gold sm" data-pend='{"choice":"discard"}'>${t(ui.lang, 'donOptDiscard')}</button>
@@ -846,7 +975,7 @@ function renderPendingPrompt(p) {
   }
 
   if (p.type === 'select_tiv_race') {
-    return `<div class="md-command-bar">
+    return `<div class="md-command-bar top-dock">
       <div class="md-command-title">${t(ui.lang, 'promptTivRace')}</div>
       <div class="md-command-btns">
         ${p.races.map((r) => `<button class="btn gold sm" data-pend='${JSON.stringify({ race: r })}'>${RACES[r]?.[ui.lang] || r}</button>`).join('')}
@@ -864,10 +993,9 @@ function renderPendingPrompt(p) {
     else if (p.type === 'select_discard') title = t(ui.lang, 'promptDiscard', { card: cardName(p.sourceCardId) });
     else if (p.type === 'hand_limit_discard') title = t(ui.lang, 'promptHandLimit');
 
-    // Dock response_window & player-board target prompts at TOP so player's S/T & Monsters stay 100% unobstructed!
     const topDock = ['response_window', 'select_tribute', 'select_discard', 'hand_limit_discard'].includes(p.type);
     return `<div class="md-command-bar ${topDock ? 'top-dock' : ''}">
-      <div class="md-command-title">🎯 ${escapeHtml(title)}</div>
+      <div class="md-command-title">${ICONS.target} ${escapeHtml(title)}</div>
       <div class="md-command-btns">
         ${p.type === 'response_window' ? `<button class="btn" data-pend='{"pass":true}'>${t(ui.lang, 'pass')}</button>` : ''}
         ${['select_tribute', 'select_attack_target'].includes(p.type) ? `<button class="btn" data-pend='{"cancel":true}'>${t(ui.lang, 'cancel')}</button>` : ''}
@@ -875,7 +1003,7 @@ function renderPendingPrompt(p) {
     </div>`;
   }
 
-  // Modal Picker Prompts with Real Card Scans
+  // Modal Picker Prompts with Dynamic Localized Authentic Cards
   let modalTitle = '';
   let cards = [];
   let allowSkip = false;
@@ -926,7 +1054,7 @@ function renderPendingPrompt(p) {
             const isPicked = pickedList.includes(c.uid);
             return `<div class="picker-item ${isPicked ? 'picked' : ''}" data-pick-uid="${c.uid}" data-pick-mode="${p.type}" data-hover-id="${c.cardId}">
               ${isPicked ? '<div class="picker-check">✓</div>' : ''}
-              ${renderCardImage(c.cardId, cardName(c.cardId))}
+              ${renderAuthenticCard(c.cardId, ui.lang, 'hand')}
             </div>`;
           }).join('')}
         </div>
@@ -944,13 +1072,14 @@ function renderGameOverOverlay(v) {
     else heading = v.winner === ui.myPlayer ? t(ui.lang, 'youWin') : t(ui.lang, 'youLose');
   }
   const reasonKey = v.winReason === 'deckout' ? 'reasonDeckOut' : v.winReason === 'surrender' ? 'reasonSurrender' : 'reasonLp';
+  const icon = v.winner === ui.myPlayer ? ICONS.trophy : ICONS.skull;
   return `<div class="modal-backdrop center">
     <div class="modal-sheet" style="text-align:center;max-width:390px">
-      <div style="font-size:46px;line-height:1">${v.winner === 'draw' ? '⚖️' : v.winner === ui.myPlayer ? '🏆' : '💀'}</div>
+      <div class="panel-ico ${v.winner === ui.myPlayer ? 'gold' : ''}" style="width:56px;height:56px;margin:0 auto">${icon}</div>
       <h2 class="hero-title">${heading}</h2>
       <p class="hero-sub">${t(ui.lang, reasonKey)}</p>
       <div style="display:flex;gap:8px;justify-content:center;margin-top:6px">
-        <button class="btn gold" id="btnRematch">🔄 ${t(ui.lang, 'rematch')}</button>
+        <button class="btn gold" id="btnRematch">${ICONS.refresh} ${t(ui.lang, 'rematch')}</button>
         <button class="btn" id="btnBackMenu">${t(ui.lang, 'backHome')}</button>
       </div>
     </div>
@@ -960,36 +1089,25 @@ function renderGameOverOverlay(v) {
 function renderInspectModal(cardId) {
   const def = CARDS[cardId];
   if (!def) return '';
-  let sub = '';
-  if (def.kind === 'monster') {
-    sub = `${ATTRIBUTES[def.attribute]?.[ui.lang]} · ${RACES[def.race]?.[ui.lang]} · ★${def.level} · ${t(ui.lang, 'atkLabel')} ${def.atk} / ${t(ui.lang, 'defLabel')} ${def.def}`;
-  } else if (def.kind === 'spell') {
-    sub = SPELL_SUBTYPES[def.subtype]?.[ui.lang];
-  } else {
-    sub = TRAP_SUBTYPES[def.subtype]?.[ui.lang];
-  }
-
   return `<div class="modal-backdrop center" data-close-modal="inspect">
-    <div class="modal-sheet" onclick="event.stopPropagation()">
+    <div class="modal-sheet" style="max-width:580px" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 class="modal-title">${escapeHtml(def.name[ui.lang])}</h3>
-        <button class="icon-btn" data-close-modal="inspect">✕</button>
+        <button class="icon-btn" data-close-modal="inspect">${ICONS.close}</button>
       </div>
       <div class="modal-body">
-        <div class="inspect-card-head">
-          <div class="inspect-art">${renderCardImage(cardId, def.name[ui.lang])}</div>
-          <div class="inspect-meta">
-            <div class="inspect-name">${escapeHtml(def.name[ui.lang])}</div>
-            <div class="inspect-sub">${escapeHtml(sub)}</div>
-            <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:8px">
+        <div class="inspect-full-wrap">
+          <div class="inspect-full-card">${renderAuthenticCard(cardId, ui.lang, 'full')}</div>
+          <div class="inspect-side-details">
+            <div style="display:flex;gap:5px;flex-wrap:wrap">
               ${def.count > 0 ? `<span class="badge">×${def.count}</span>` : ''}
               ${def.preErrata ? `<span class="badge red">${t(ui.lang, 'preErrataBadge')}</span>` : ''}
               ${def.isFlip ? `<span class="badge cyan">${t(ui.lang, 'flipBadge')}</span>` : ''}
             </div>
+            <div style="background:rgba(2,6,16,0.65);border:1px solid var(--border-cyan);border-radius:6px;padding:10px;white-space:pre-line;font-size:12.5px;line-height:1.55">${escapeHtml(def.text[ui.lang])}</div>
+            <div class="side-card-tip"><strong>04 TIP:</strong> ${escapeHtml(def.tip[ui.lang])}</div>
           </div>
         </div>
-        <div class="inspect-text">${escapeHtml(def.text[ui.lang])}</div>
-        <div class="inspect-tip">💡 ${escapeHtml(def.tip[ui.lang])}</div>
       </div>
     </div>
   </div>`;
@@ -1001,12 +1119,12 @@ function renderZoneModal() {
     <div class="modal-sheet" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 class="modal-title">${escapeHtml(zm.title)} (${zm.cards.length})</h3>
-        <button class="icon-btn" data-close-modal="zone">✕</button>
+        <button class="icon-btn" data-close-modal="zone">${ICONS.close}</button>
       </div>
       <div class="modal-body">
         ${zm.cards.length === 0 ? `<p style="color:var(--text-dim);text-align:center">${t(ui.lang, 'emptyZone')}</p>` : `
           <div class="picker-grid">
-            ${zm.cards.slice().reverse().map((c) => `<div class="picker-item" data-inspect="${c.cardId}">${renderCardImage(c.cardId, cardName(c.cardId))}</div>`).join('')}
+            ${zm.cards.slice().reverse().map((c) => `<div class="picker-item" data-inspect="${c.cardId}">${renderAuthenticCard(c.cardId, ui.lang, 'hand')}</div>`).join('')}
           </div>
         `}
       </div>
@@ -1019,8 +1137,8 @@ function renderLogModal() {
   return `<div class="modal-backdrop" data-close-modal="log">
     <div class="modal-sheet" onclick="event.stopPropagation()">
       <div class="modal-header">
-        <h3 class="modal-title">📜 ${t(ui.lang, 'duelLog')}</h3>
-        <button class="icon-btn" data-close-modal="log">✕</button>
+        <h3 class="modal-title">${ICONS.log} ${t(ui.lang, 'duelLog')}</h3>
+        <button class="icon-btn" data-close-modal="log">${ICONS.close}</button>
       </div>
       <div class="modal-body">
         ${logs.map((entry) => `<div class="log-item">${escapeHtml(formatLog(entry))}</div>`).join('')}
@@ -1032,10 +1150,10 @@ function renderLogModal() {
 function renderGuideModal() {
   const deckList = Object.values(CARDS).filter((c) => c.count > 0);
   return `<div class="modal-backdrop" data-close-modal="guide">
-    <div class="modal-sheet" style="height:84dvh" onclick="event.stopPropagation()">
+    <div class="modal-sheet" style="height:86dvh" onclick="event.stopPropagation()">
       <div class="modal-header">
-        <h3 class="modal-title">📖 ${t(ui.lang, 'menuRules')}</h3>
-        <button class="icon-btn" data-close-modal="guide">✕</button>
+        <h3 class="modal-title">${ICONS.book} ${t(ui.lang, 'menuRules')}</h3>
+        <button class="icon-btn" data-close-modal="guide">${ICONS.close}</button>
       </div>
       <div class="tabs">
         <button class="tab-btn ${ui.guideTab === 'rules' ? 'active' : ''}" data-guide-tab="rules">${t(ui.lang, 'guideTabRules')}</button>
@@ -1048,10 +1166,10 @@ function renderGuideModal() {
         ${ui.guideTab === 'deck' ? `
           <div class="badge cyan" style="align-self:flex-start">${t(ui.lang, 'statsSummary')}</div>
           ${deckList.map((c) => `<div class="codex-row" data-inspect="${c.id}">
-            <div class="codex-thumb">${renderCardImage(c.id, c.name[ui.lang])}</div>
+            <div class="codex-thumb">${renderAuthenticCard(c.id, ui.lang, 'thumb')}</div>
             <div style="flex:1;min-width:0">
               <div style="font-weight:800;font-size:13px">${escapeHtml(c.name[ui.lang])} <span style="color:var(--gold)">×${c.count}</span></div>
-              <div style="font-size:11px;color:var(--text-dim)">${c.kind === 'monster' ? `${ATTRIBUTES[c.attribute][ui.lang]} · ★${c.level} · ${c.atk}/${c.def}` : (c.kind === 'spell' ? SPELL_SUBTYPES[c.subtype][ui.lang] : TRAP_SUBTYPES[c.subtype][ui.lang])} ${c.preErrata ? '· ⚡' + t(ui.lang, 'preErrataBadge') : ''}</div>
+              <div style="font-size:11px;color:var(--text-dim)">${c.kind === 'monster' ? `${ATTRIBUTES[c.attribute][ui.lang]} · Lv${c.level} · ${c.atk}/${c.def}` : (c.kind === 'spell' ? SPELL_SUBTYPES[c.subtype][ui.lang] : TRAP_SUBTYPES[c.subtype][ui.lang])} ${c.preErrata ? '· ' + t(ui.lang, 'preErrataBadge') : ''}</div>
             </div>
           </div>`).join('')}
         ` : ''}
@@ -1064,12 +1182,12 @@ function renderLanModal() {
   return `<div class="modal-backdrop center" data-close-modal="lan">
     <div class="modal-sheet" onclick="event.stopPropagation()">
       <div class="modal-header">
-        <h3 class="modal-title">📱 ${t(ui.lang, 'mobileAccessTitle')}</h3>
-        <button class="icon-btn" data-close-modal="lan">✕</button>
+        <h3 class="modal-title">${ICONS.wifi} ${t(ui.lang, 'mobileAccessTitle')}</h3>
+        <button class="icon-btn" data-close-modal="lan">${ICONS.close}</button>
       </div>
       <div class="modal-body">
         <p>${t(ui.lang, 'mobileAccessDesc')}</p>
-        ${ui.lanUrls.map((u) => `<div style="background:rgba(0,0,0,0.45);padding:10px;border-radius:6px;border:1px solid var(--line-blue);font-family:monospace;font-size:13.5px;color:var(--cyan);word-break:break-all">${escapeHtml(u)}</div>`).join('')}
+        ${ui.lanUrls.map((u) => `<div style="background:rgba(0,0,0,0.45);padding:10px;border-radius:6px;border:1px solid var(--border-cyan);font-family:monospace;font-size:13.5px;color:var(--cyan);word-break:break-all">${escapeHtml(u)}</div>`).join('')}
       </div>
     </div>
   </div>`;
@@ -1078,7 +1196,7 @@ function renderLanModal() {
 function renderPrivacyOverlay() {
   const pName = t(ui.lang, ui.passPrivacyFor === 0 ? 'player1' : 'player2');
   return `<div class="privacy-overlay">
-    <div style="font-size:48px">📱</div>
+    <div class="panel-ico gold" style="width:56px;height:56px">${ICONS.users}</div>
     <h2 class="hero-title">${t(ui.lang, 'passDeviceTitle', { player: pName })}</h2>
     <button class="btn gold" id="btnRevealPass" style="padding:14px 28px;font-size:15px">${t(ui.lang, 'passDeviceBtn')}</button>
   </div>`;
@@ -1095,19 +1213,19 @@ function formatLog(e) {
     case 'set_monster': return `${pTag}Set Monster`;
     case 'set_st': return `${pTag}Set Spell/Trap`;
     case 'activate': return `${pTag}Activate ${cn(e.cardId)}`;
-    case 'summon_priority_use': return `⚡ ${pTag}Priority: ${cn(e.cardId)}`;
-    case 'attack_declare': return `⚔️ ${pTag}${cn(e.attacker)} → ${e.target === 'direct' ? 'LP' : e.target === 'facedown' ? 'Face-Down' : cn(e.target)}`;
-    case 'battle_damage': return `💥 -${e.dmg} LP`;
-    case 'ring_destroy': return `🔥 Ring: ${cn(e.target)} (-${e.dmg} BOTH)`;
-    case 'fiber_jar_reset': return `🌀 Fiber Jar RESET!`;
-    case 'negated_jinzo': return `🚫 Jinzo negated ${cn(e.cardId)}`;
-    case 'banish_monster': return `🌌 Banished ${cn(e.target)}`;
-    case 'destroy_monster': return `💥 Destroyed ${cn(e.target)}`;
-    case 'mof_recover': return `✨ Recovered ${cn(e.cardId)}`;
-    case 'rota_search': return `🔍 Searched ${cn(e.cardId)}`;
-    case 'serpent_return': return `🐍 ${pTag}Sinister Serpent → Hand`;
-    case 'reaper_self_destruct': return `💀 Spirit Reaper self-destructed!`;
-    case 'game_over': return `🏆 Duel Ended (${e.winner})`;
+    case 'summon_priority_use': return `[PRIORITY] ${pTag}${cn(e.cardId)}`;
+    case 'attack_declare': return `[ATK] ${pTag}${cn(e.attacker)} → ${e.target === 'direct' ? 'LP' : e.target === 'facedown' ? 'Face-Down' : cn(e.target)}`;
+    case 'battle_damage': return `[DMG] -${e.dmg} LP`;
+    case 'ring_destroy': return `[RING] ${cn(e.target)} (-${e.dmg} BOTH)`;
+    case 'fiber_jar_reset': return `[RESET] Fiber Jar`;
+    case 'negated_jinzo': return `[NEGATE] Jinzo → ${cn(e.cardId)}`;
+    case 'banish_monster': return `[BANISH] ${cn(e.target)}`;
+    case 'destroy_monster': return `[DESTROY] ${cn(e.target)}`;
+    case 'mof_recover': return `[RECOVER] ${cn(e.cardId)}`;
+    case 'rota_search': return `[SEARCH] ${cn(e.cardId)}`;
+    case 'serpent_return': return `[RETURN] ${pTag}${cn('serpent')}`;
+    case 'reaper_self_destruct': return `[DESTROY] ${cn('reaper')}`;
+    case 'game_over': return `[FINISH] Winner: ${e.winner}`;
     default: return `${pTag}${e.type} ${cn(e.cardId || e.target)}`;
   }
 }
@@ -1129,7 +1247,6 @@ function escapeHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 }
 
-// Fast desktop side-inspector update without full DOM re-render on hover!
 function updateSideInspectorDom(cardId) {
   if (!cardId || !CARDS[cardId] || ui.hoveredCardId === cardId) return;
   ui.hoveredCardId = cardId;
@@ -1145,6 +1262,10 @@ function updateSideInspectorDom(cardId) {
 function bindEvents() {
   document.querySelectorAll('[data-lang]').forEach((el) => {
     el.onclick = () => setLang(el.dataset.lang);
+  });
+
+  document.querySelectorAll('[data-diff]').forEach((el) => {
+    el.onclick = () => setDifficulty(el.dataset.diff);
   });
 
   const cycleLang = document.getElementById('btnCycleLang');
@@ -1236,12 +1357,10 @@ function bindEvents() {
     el.onclick = () => dispatchAction(JSON.parse(el.dataset.pend));
   });
 
-  // Desktop hover preview in persistent left Master Duel inspector
   document.querySelectorAll('[data-hover-id]').forEach((el) => {
     el.onmouseenter = () => updateSideInspectorDom(el.dataset.hoverId);
   });
 
-  // Field & Hand cards
   document.querySelectorAll('[data-card-uid]').forEach((el) => {
     el.onclick = () => {
       const uid = el.dataset.cardUid;
@@ -1266,7 +1385,6 @@ function bindEvents() {
     };
   });
 
-  // Picker items
   document.querySelectorAll('[data-pick-uid]').forEach((el) => {
     el.onclick = () => {
       const uid = el.dataset.pickUid;
@@ -1296,7 +1414,9 @@ function bindEvents() {
 
   const confirmKycoo = document.getElementById('btnConfirmKycoo');
   if (confirmKycoo) {
-    confirmKycoo.onclick = () => dispatchAction({ cardUids: [...ui.kycooPicked] });
+    confirmKycoo.onclick = () => {
+      if (ui.kycooPicked.length <= 2) dispatchAction({ cardUids: [...ui.kycooPicked] });
+    };
   }
 
   document.querySelectorAll('[data-inspect]').forEach((el) => {
@@ -1343,6 +1463,7 @@ function bindEvents() {
 }
 
 (async function init() {
+  vfx.mount(document.getElementById('vfx-canvas'));
   await fetchLanInfo();
   render();
   const params = new URLSearchParams(location.search);

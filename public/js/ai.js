@@ -55,7 +55,7 @@ function val(card) {
   return CARD_VALUE[card?.cardId] || 40;
 }
 
-export function chooseAiAction(state, aiPlayer, difficulty = 'pro') {
+export function chooseAiAction(state, aiPlayer, difficulty = 'duelist') {
   if (state.winner !== null) return null;
 
   // 1. Handle Pending Prompts
@@ -107,21 +107,22 @@ function decidePending(state, ai, pend, diff) {
     }
 
     case 'summon_priority': {
-      // 2004 Veteran AI uses Summon Priority aggressively on Exiled Force, TIV, and BLS when opponent has threats!
+      // Novice AI rarely leverages 2004 Summon Priority; Master AI leverages it optimally!
+      if (diff === 'novice') return { yes: Math.random() < 0.25 && op.monsters.some((m) => m !== null) };
       const oppMonsters = op.monsters.filter((m) => m !== null);
       if (pend.cardId === 'exiled_force') {
         return { yes: oppMonsters.length > 0 };
       }
       if (pend.cardId === 'tiv') {
         const oppFaceUp = oppMonsters.filter((m) => m.faceUp);
-        return { yes: oppFaceUp.length > 0 && (pl.hand.some((c) => c.cardId === 'serpent') || oppFaceUp.some((m) => getEffectiveAtk(state, m) >= 1600)) };
+        return { yes: oppFaceUp.length > 0 && (pl.hand.some((c) => c.cardId === 'serpent') || oppFaceUp.some((m) => getEffectiveAtk(state, m) >= (diff === 'master' ? 1400 : 1600))) };
       }
       if (pend.cardId === 'bls') {
         const oppBackrow = op.st.filter((s) => s !== null).length;
         const bigOpp = oppMonsters.some((m) => !m.faceUp || getEffectiveAtk(state, m) >= 2400 || m.cardId === 'reaper' || m.cardId === 'ddwl');
         const lethalAttack = oppMonsters.length === 0 && op.lp <= 3000;
         if (lethalAttack) return { yes: false };
-        return { yes: oppMonsters.length > 0 && (bigOpp || oppBackrow > 0) };
+        return { yes: oppMonsters.length > 0 && (bigOpp || (diff === 'master' && oppBackrow > 0)) };
       }
       if (pend.cardId === 'breaker') {
         return { yes: op.st.some((s) => s !== null) };
@@ -135,11 +136,17 @@ function decidePending(state, ai, pend, diff) {
         return s;
       }).filter(Boolean);
 
+      // Novice AI passes ~40% of reactive trap opportunities to give beginners breathing room
+      if (diff === 'novice' && Math.random() < 0.42) {
+        return { pass: true };
+      }
+
       // Sakuretsu on attack
       const sak = cands.find((c) => c.cardId === 'sakuretsu');
       if (sak && pend.timing === 'attack') {
         const atkM = findCardOnField(state, pend.context.attackerUid)?.card;
-        if (atkM && (getEffectiveAtk(state, atkM) >= 1400 || atkM.cardId === 'reaper' || atkM.cardId === 'lily')) {
+        const threshold = diff === 'master' ? 1300 : 1500;
+        if (atkM && (getEffectiveAtk(state, atkM) >= threshold || atkM.cardId === 'reaper' || atkM.cardId === 'lily')) {
           return { cardUid: sak.uid };
         }
       }
@@ -147,15 +154,18 @@ function decidePending(state, ai, pend, diff) {
       // Bottomless on 1500+ summon
       const bth = cands.find((c) => c.cardId === 'bottomless');
       if (bth && pend.timing === 'summon') {
-        return { cardUid: bth.uid };
+        const summoned = findCardOnField(state, pend.context.summonedUid)?.card;
+        if (diff !== 'novice' || (summoned && getEffectiveAtk(state, summoned) >= 1800)) {
+          return { cardUid: bth.uid };
+        }
       }
 
-      // Call of the Haunted -> revive Jinzo to negate opponent's Trap!
+      // Call of the Haunted -> Master AI chains Call to revive Jinzo and negate opponent Traps!
       const call = cands.find((c) => c.cardId === 'call_of_haunted');
       if (call) {
         const hasJinzoInGy = pl.gy.some((c) => c.cardId === 'jinzo');
         const topChain = state.chain[state.chain.length - 1];
-        if (hasJinzoInGy && topChain && topChain.player !== ai && getCardDef(topChain.cardId)?.kind === 'trap') {
+        if (diff === 'master' && hasJinzoInGy && topChain && topChain.player !== ai && getCardDef(topChain.cardId)?.kind === 'trap') {
           return { cardUid: call.uid };
         }
         // Or block lethal direct attack
@@ -168,7 +178,7 @@ function decidePending(state, ai, pend, diff) {
       const goat = cands.find((c) => c.cardId === 'scapegoat');
       if (goat) {
         const topChain = state.chain[state.chain.length - 1];
-        if (topChain && ['heavy_storm', 'mst', 'dust_tornado', 'breaker'].includes(topChain.cardId)) {
+        if (diff !== 'novice' && topChain && ['heavy_storm', 'mst', 'dust_tornado', 'breaker'].includes(topChain.cardId)) {
           return { cardUid: goat.uid };
         }
         if (pend.timing === 'attack' && pl.monsters.every((m) => !m)) {
@@ -191,13 +201,12 @@ function decidePending(state, ai, pend, diff) {
       const ring = cands.find((c) => c.cardId === 'ring');
       if (ring) {
         const allFaceUp = [...pl.monsters, ...op.monsters].filter((m) => m && m.faceUp);
-        // Check lethal win!
+        // Check lethal win! (Duelist & Master spot lethal; Master also spots emergency draw if facing lethal!)
         const winTarget = allFaceUp.find((m) => {
           const a = getEffectiveAtk(state, m);
           return a >= op.lp && a < pl.lp;
         });
-        if (winTarget) return { cardUid: ring.uid };
-        // Or destroy big opp monster on attack/summon if it won't kill AI
+        if (winTarget && diff !== 'novice') return { cardUid: ring.uid };
         if (pend.timing === 'attack' || pend.timing === 'summon') {
           const oppBig = op.monsters.find((m) => m && m.faceUp && getEffectiveAtk(state, m) >= 1900 && getEffectiveAtk(state, m) < pl.lp - 800);
           if (oppBig) return { cardUid: ring.uid };
@@ -206,7 +215,7 @@ function decidePending(state, ai, pend, diff) {
 
       // MST / Dust Tornado chained to opponent's Equip/Continuous/Swords!
       const stPop = cands.find((c) => c.cardId === 'mst' || c.cardId === 'dust_tornado');
-      if (stPop) {
+      if (stPop && diff !== 'novice') {
         const topChain = state.chain[state.chain.length - 1];
         if (topChain && topChain.player !== ai && ['premature_burial', 'call_of_haunted', 'snatch_steal', 'swords'].includes(topChain.cardId)) {
           return { cardUid: stPop.uid };
@@ -455,8 +464,20 @@ function decideMainAction(state, ai, actions, diff) {
   const myST = pl.st.filter((s) => s !== null);
 
   if (state.phase === 'MP1' || state.phase === 'MP2') {
-    // 1. Free advantage spells first!
-    for (const id of ['pot_of_greed', 'forceful_sentry', 'confiscation', 'rota']) {
+    // Master AI checks free Ring of Destruction lethal right in MP1/MP2!
+    if (diff === 'master') {
+      const freeRing = actions.find((x) => x.type === 'activate_trap_free' && findHandOrStCard(pl, x.cardUid)?.cardId === 'ring');
+      if (freeRing) {
+        const allFU = [...pl.monsters, ...op.monsters].filter((m) => m && m.faceUp);
+        if (allFU.some((m) => getEffectiveAtk(state, m) >= op.lp && getEffectiveAtk(state, m) < pl.lp)) {
+          return freeRing;
+        }
+      }
+    }
+
+    // 1. Free advantage spells first! (Novice may delay hand-control spells slightly)
+    const freeOrder = diff === 'novice' ? ['pot_of_greed', 'rota'] : ['pot_of_greed', 'forceful_sentry', 'confiscation', 'rota'];
+    for (const id of freeOrder) {
       const a = actions.find((x) => x.type === 'activate_spell' && findHandOrStCard(pl, x.cardUid)?.cardId === id);
       if (a) return a;
     }
@@ -598,8 +619,8 @@ function decideMainAction(state, ai, actions, diff) {
       return toBp;
     }
 
-    // 14. Set Traps & Quick-Plays (play around Heavy Storm: keep max 2-3 set backrow unless hand > 5)
-    const maxBackrow = pl.hand.length > 5 ? 4 : 2;
+    // 14. Set Traps & Quick-Plays (Master plays strictly around Heavy Storm; Novice sets more loosely)
+    const maxBackrow = diff === 'master' ? (pl.hand.length > 5 ? 3 : 2) : diff === 'novice' ? 1 : (pl.hand.length > 5 ? 4 : 2);
     if (myST.length < maxBackrow) {
       const setStActs = actions.filter((x) => x.type === 'set_st');
       const trapPrio = ['ring', 'bottomless', 'sakuretsu', 'torrential', 'scapegoat', 'call_of_haunted', 'mst', 'dust_tornado'];
@@ -615,6 +636,20 @@ function decideMainAction(state, ai, actions, diff) {
 
   // Battle Phase
   if (state.phase === 'BP') {
+    // Master AI uses Battle Phase Call of the Haunted / Ring for surprise lethal push!
+    if (diff === 'master') {
+      const bpRing = actions.find((x) => x.type === 'activate_bp_st' && findHandOrStCard(pl, x.cardUid)?.cardId === 'ring');
+      if (bpRing) {
+        const allFU = [...pl.monsters, ...op.monsters].filter((m) => m && m.faceUp);
+        if (allFU.some((m) => getEffectiveAtk(state, m) >= op.lp && getEffectiveAtk(state, m) < pl.lp)) {
+          return bpRing;
+        }
+      }
+      const bpCall = actions.find((x) => x.type === 'activate_bp_st' && findHandOrStCard(pl, x.cardUid)?.cardId === 'call_of_haunted');
+      if (bpCall && oppMonsters.length === 0 && pl.gy.some((c) => getCardDef(c).kind === 'monster' && c.cardId !== 'reaper' && (getCardDef(c).atk >= op.lp || (c.cardId === 'lily' && pl.lp > 2000 && op.lp <= 3400)))) {
+        return bpCall;
+      }
+    }
     const atkActions = actions.filter((x) => x.type === 'declare_attack');
     for (const a of atkActions) {
       const m = findCardOnField(state, a.cardUid)?.card;
