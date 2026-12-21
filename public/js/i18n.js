@@ -117,6 +117,7 @@ export const STRINGS = {
     promptDustSet: '「砂塵大龍卷」：要從手牌覆蓋 1 張魔法・陷阱卡嗎？',
     promptHandLimit: '結束階段手牌超過 6 張，請選擇 1 張捨棄',
     promptAttackTarget: '選擇 {card} 要攻擊的目標',
+    promptSelectZone: '點擊場上發光空格放置「{card}」',
     // Result
     youWin: '決鬥勝利！',
     youLose: '決鬥敗北...',
@@ -277,6 +278,7 @@ export const STRINGS = {
     promptDustSet: 'Dust Tornado: Set 1 Spell/Trap from your hand?',
     promptHandLimit: 'Hand limit (6) exceeded: Select 1 card to discard',
     promptAttackTarget: 'Choose attack target for {card}',
+    promptSelectZone: 'Select a highlighted zone to place "{card}"',
     youWin: 'VICTORY!',
     youLose: 'DEFEAT...',
     drawGame: 'DRAW! (Simultaneous 0 LP)',
@@ -435,6 +437,7 @@ export const STRINGS = {
     promptDustSet: '砂塵の大竜巻：手札から魔法・罠を1枚セットしますか？',
     promptHandLimit: '手札上限(6枚)超過：捨てるカードを1枚選択',
     promptAttackTarget: '{card} の攻撃対象を選択',
+    promptSelectZone: '「{card}」を配置するゾーンを選択',
     youWin: 'DUEL WIN!',
     youLose: 'DUEL LOSE...',
     drawGame: '引き分け！（同時LP0）',

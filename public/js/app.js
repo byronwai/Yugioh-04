@@ -26,6 +26,7 @@ const ui = {
   roomPollTimer: null,
   roomStatus: null,
   selectedCardUid: null,
+  placing: null, // { action, zoneType: 'monster' | 'st', cardId } — interactive manual slot picker!
   hoveredCardId: 'bls',
   inspectCardId: null,
   zoneModal: null,
@@ -288,6 +289,7 @@ function firePostRenderVfx(ev) {
 
 async function dispatchAction(action) {
   ui.selectedCardUid = null;
+  ui.placing = null;
   ui.painfulPicked = [];
   ui.kycooPicked = [];
 
@@ -753,10 +755,10 @@ function renderDuel() {
             </div>
 
             <div class="zone-row">
-              ${[0, 1, 2, 3, 4].map((i) => renderFieldSlot(myPl.monsters[i], false, false, actionableUids, targetableUids)).join('')}
+              ${[0, 1, 2, 3, 4].map((i) => renderFieldSlot(myPl.monsters[i], false, false, actionableUids, targetableUids, i)).join('')}
             </div>
             <div class="zone-row">
-              ${[0, 1, 2, 3, 4].map((i) => renderFieldSlot(myPl.st[i], false, true, actionableUids, targetableUids)).join('')}
+              ${[0, 1, 2, 3, 4].map((i) => renderFieldSlot(myPl.st[i], false, true, actionableUids, targetableUids, i)).join('')}
             </div>
           </div>
 
@@ -828,9 +830,15 @@ function renderDuel() {
   </div>`;
 }
 
-function renderFieldSlot(card, isOppSide, isStZone, actionableUids, targetableUids) {
-  const slotCls = `md-slot ${isOppSide ? 'opp-side' : ''} ${isStZone ? 'st-zone' : ''}`;
-  if (!card) return `<div class="${slotCls}"></div>`;
+function renderFieldSlot(card, isOppSide, isStZone, actionableUids, targetableUids, slotIdx = -1) {
+  const isPlaceable = !isOppSide && !card && ui.placing && ui.placing.zoneType === (isStZone ? 'st' : 'monster');
+  const slotCls = `md-slot ${isOppSide ? 'opp-side' : ''} ${isStZone ? 'st-zone' : ''} ${isPlaceable ? 'placeable' : ''}`;
+  if (!card) {
+    if (isPlaceable) {
+      return `<div class="${slotCls}" data-place-slot="${slotIdx}"><span class="place-plus">+</span></div>`;
+    }
+    return `<div class="${slotCls}"></div>`;
+  }
 
   const isTarget = targetableUids.has(card.uid);
   const isAct = !isTarget && actionableUids.has(card.uid);
@@ -873,6 +881,15 @@ function renderFieldSlot(card, isOppSide, isStZone, actionableUids, targetableUi
 function renderFloatingCommandBar() {
   const v = ui.view;
   if (!v || v.winner !== null) return '';
+
+  if (ui.placing) {
+    return `<div class="md-command-bar top-dock">
+      <div class="md-command-head">
+        <div class="md-command-title">${ICONS.target} ${escapeHtml(t(ui.lang, 'promptSelectZone', { card: cardName(ui.placing.cardId, true) }))}</div>
+        <button class="btn sm" id="btnCancelPlacing">${t(ui.lang, 'cancel')}</button>
+      </div>
+    </div>`;
+  }
 
   if (v.pending && v.pending.player === ui.myPlayer) {
     return renderPendingPrompt(v.pending);
@@ -1345,12 +1362,52 @@ function bindEvents() {
   const cancelSel = document.getElementById('btnCancelSel');
   if (cancelSel) cancelSel.onclick = () => { ui.selectedCardUid = null; render(); };
 
+  const cancelPlace = document.getElementById('btnCancelPlacing');
+  if (cancelPlace) cancelPlace.onclick = () => { ui.placing = null; render(); };
+
+  document.querySelectorAll('[data-place-slot]').forEach((el) => {
+    el.onclick = () => {
+      if (!ui.placing) return;
+      const slot = Number(el.dataset.placeSlot);
+      const act = { ...ui.placing.action, slot };
+      ui.placing = null;
+      dispatchAction(act);
+    };
+  });
+
   document.querySelectorAll('[data-open-act]').forEach((el) => {
     el.onclick = () => dispatchAction({ type: el.dataset.openAct });
   });
 
   document.querySelectorAll('[data-card-action]').forEach((el) => {
-    el.onclick = () => dispatchAction(JSON.parse(el.dataset.cardAction));
+    el.onclick = () => {
+      const act = JSON.parse(el.dataset.cardAction);
+      const v = ui.view;
+      if (v && !v.pending) {
+        const myPl = v.players[ui.myPlayer];
+        const card = findCardInView(v, act.cardUid);
+        const isMonsterPlace = ['normal_summon', 'set_monster', 'special_summon_bls'].includes(act.type);
+        const isStPlace = act.type === 'set_st' || (['activate_spell', 'activate_bp_st'].includes(act.type) && myPl.hand.some((c) => c.uid === act.cardUid));
+        if (isMonsterPlace) {
+          const emptyCount = myPl.monsters.filter((m) => m === null).length;
+          if (emptyCount >= 2) {
+            ui.selectedCardUid = null;
+            ui.placing = { action: act, zoneType: 'monster', cardId: card?.cardId };
+            render();
+            return;
+          }
+        } else if (isStPlace) {
+          const emptyCount = myPl.st.filter((s) => s === null).length;
+          if (emptyCount >= 2) {
+            ui.selectedCardUid = null;
+            ui.placing = { action: act, zoneType: 'st', cardId: card?.cardId };
+            render();
+            return;
+          }
+        }
+      }
+      dispatchAction(act);
+    };
   });
 
   document.querySelectorAll('[data-pend]').forEach((el) => {

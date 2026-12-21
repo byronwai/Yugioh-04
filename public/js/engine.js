@@ -165,6 +165,13 @@ export function getEffectiveDef(state, m) {
   return getCardDef(m).def || 0;
 }
 
+export function resolveSlot(arr, preferredSlot) {
+  if (Number.isInteger(preferredSlot) && preferredSlot >= 0 && preferredSlot < arr.length && arr[preferredSlot] === null) {
+    return preferredSlot;
+  }
+  return arr.findIndex((x) => x === null);
+}
+
 export function findEmptySlot(arr) {
   return arr.findIndex((x) => x === null);
 }
@@ -850,7 +857,7 @@ function handleOpenAction(state, player, action) {
     case 'set_monster': {
       const card = pl.hand.find((c) => c.uid === action.cardUid);
       if (!card || pl.normalSummonedThisTurn || pl.scapegoatUsedThisTurn) return { ok: false, error: 'Cannot summon' };
-      const slot = findEmptySlot(pl.monsters);
+      const slot = resolveSlot(pl.monsters, action.slot);
       if (slot === -1) return { ok: false, error: 'No empty monster zone' };
       const faceUp = action.type === 'normal_summon';
       placeMonsterOnField(state, player, card, slot, faceUp ? 'ATK' : 'DEF', faceUp, 'normal');
@@ -860,7 +867,7 @@ function handleOpenAction(state, player, action) {
         onMonsterSummoned(state, player, card, 'normal');
       } else {
         addLog(state, 'set_monster', { player });
-        setLastEvent(state, 'set', { player });
+        setLastEvent(state, 'set', { player, slot });
       }
       return { ok: true };
     }
@@ -876,6 +883,7 @@ function handleOpenAction(state, player, action) {
         cardUid: card.uid,
         faceUp: action.type === 'tribute_summon',
         validUids: validTributes,
+        preferredSlot: action.slot,
       };
       return { ok: true };
     }
@@ -890,6 +898,7 @@ function handleOpenAction(state, player, action) {
         attr: 'LIGHT',
         validUids: lightUids,
         chosenLightUid: null,
+        preferredSlot: action.slot,
       };
       return { ok: true };
     }
@@ -919,7 +928,7 @@ function handleOpenAction(state, player, action) {
     }
     case 'set_st': {
       const card = pl.hand.find((c) => c.uid === action.cardUid);
-      const slot = findEmptySlot(pl.st);
+      const slot = resolveSlot(pl.st, action.slot);
       if (!card || slot === -1) return { ok: false, error: 'Cannot set S/T' };
       removeCardFromCurrentZone(state, card);
       card.zone = 'st';
@@ -929,7 +938,7 @@ function handleOpenAction(state, player, action) {
       card.setTurn = state.turn;
       pl.st[slot] = card;
       addLog(state, 'set_st', { player });
-      setLastEvent(state, 'set', { player });
+      setLastEvent(state, 'set', { player, slot });
       return { ok: true };
     }
     case 'activate_spell': {
@@ -937,7 +946,7 @@ function handleOpenAction(state, player, action) {
       if (!loc || loc.player !== player) return { ok: false, error: 'Card not found' };
       const card = loc.card;
       if (loc.zone === 'hand') {
-        const slot = findEmptySlot(pl.st);
+        const slot = resolveSlot(pl.st, action.slot);
         if (slot === -1) return { ok: false, error: 'No empty S/T zone' };
         removeCardFromCurrentZone(state, card);
         card.zone = 'st';
@@ -959,7 +968,7 @@ function handleOpenAction(state, player, action) {
       if (!loc || loc.player !== player) return { ok: false, error: 'Card not found' };
       const card = loc.card;
       if (loc.zone === 'hand') {
-        const slot = findEmptySlot(pl.st);
+        const slot = resolveSlot(pl.st, action.slot);
         if (slot === -1) return { ok: false, error: 'No empty S/T zone' };
         removeCardFromCurrentZone(state, card);
         card.zone = 'st';
@@ -2187,7 +2196,7 @@ function handlePendingResponse(state, player, action) {
       }
       state.pending = null;
       sendToGY(state, trib, 'tribute');
-      const slot = findEmptySlot(pl.monsters);
+      const slot = resolveSlot(pl.monsters, action.slot ?? pend.preferredSlot);
       placeMonsterOnField(state, player, summoner, slot, pend.faceUp ? 'ATK' : 'DEF', pend.faceUp, 'normal');
       pl.normalSummonedThisTurn = true;
       pl.summonedAnyThisTurn = true;
@@ -2214,6 +2223,7 @@ function handlePendingResponse(state, player, action) {
           attr: 'DARK',
           validUids: darkUids,
           chosenLightUid: action.cardUid,
+          preferredSlot: pend.preferredSlot,
         };
         return { ok: true };
       } else {
@@ -2224,7 +2234,7 @@ function handlePendingResponse(state, player, action) {
         if (!lightC || !darkC || !bls) return { ok: false, error: 'Missing BLS materials' };
         banishCard(state, lightC);
         banishCard(state, darkC);
-        const slot = findEmptySlot(pl.monsters);
+        const slot = resolveSlot(pl.monsters, action.slot ?? pend.preferredSlot);
         placeMonsterOnField(state, player, bls, slot, 'ATK', true, 'special_bls');
         pl.summonedAnyThisTurn = true;
         onMonsterSummoned(state, player, bls, 'special');

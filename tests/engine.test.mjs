@@ -218,6 +218,24 @@ test('2004 Fiber Jar + D.D. Warrior Lady chain: DDWL banishes Fiber Jar before r
   assert.equal(s.players[1].lp, 4200);
 });
 
+test('Manual zone slot placement puts summoned monster & set S/T into exact chosen slots', () => {
+  const s = createDuelState({ firstPlayer: 0 });
+  const m = pullCard(s, 0, 'ddwl');
+  m.zone = 'hand';
+  s.players[0].hand.push(m);
+  const st = pullCard(s, 0, 'mst');
+  st.zone = 'hand';
+  s.players[0].hand.push(st);
+
+  assert.equal(applyAction(s, 0, { type: 'normal_summon', cardUid: m.uid, slot: 3 }).ok, true);
+  assert.equal(s.players[0].monsters[3]?.uid, m.uid);
+  assert.equal(s.players[0].monsters[0], null);
+
+  assert.equal(applyAction(s, 0, { type: 'set_st', cardUid: st.uid, slot: 4 }).ok, true);
+  assert.equal(s.players[0].st[4]?.uid, st.uid);
+  assert.equal(s.players[0].st[0], null);
+});
+
 test('Player view properly masks opponent hand & face-down cards (anti-cheat)', () => {
   const s = createDuelState({ firstPlayer: 0 });
   const v0 = getPlayerView(s, 0);

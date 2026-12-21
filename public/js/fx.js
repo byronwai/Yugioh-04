@@ -69,8 +69,8 @@ class DuelVFX {
   // ===== EFFECT SPAWNERS =====
 
   spawnSummon(x, y, boss = false) {
-    const color = boss ? '#f5cb5c' : '#38d6ff';
-    const color2 = boss ? '#b86bff' : '#f5cb5c';
+    const color = boss ? '#f2c15a' : '#f3ece0';
+    const color2 = boss ? '#e5482b' : '#d89b3c';
     this.rings.push({ x, y, r: 10, maxR: boss ? 190 : 105, alpha: 1, color, lw: boss ? 4 : 2.6, speed: boss ? 5.6 : 3.8, hex: true });
     this.rings.push({ x, y, r: 4, maxR: boss ? 130 : 72, alpha: 0.9, color: color2, lw: 2, speed: boss ? 4.2 : 2.8, hex: false });
     const n = boss ? 52 : 24;
@@ -91,7 +91,7 @@ class DuelVFX {
   }
 
   spawnActivate(x, y, isTrap = false) {
-    const color = isTrap ? '#e056fd' : '#2ee59d';
+    const color = isTrap ? '#e5482b' : '#2db883';
     this.rings.push({ x, y, r: 8, maxR: 115, alpha: 1, color, lw: 3, speed: 4.5, hex: true });
     for (let i = 0; i < 20; i++) {
       const ang = Math.random() * Math.PI * 2;
@@ -110,13 +110,12 @@ class DuelVFX {
   }
 
   spawnAttack(x1, y1, x2, y2, isPlayer = true) {
-    const color = isPlayer ? '#4ce4ff' : '#ff4d6d';
-    const core = isPlayer ? '#fff6cc' : '#ffd1d9';
+    const color = isPlayer ? '#f2c15a' : '#e5482b';
+    const core = isPlayer ? '#fffaf0' : '#ffd8cf';
     this.beams.push({ x1, y1, x2, y2, progress: 0, life: 1, color, core });
-    // Delayed impact slash & explosion at target
     setTimeout(() => {
-      this.slashes.push({ x: x2, y: y2, angle: -0.65 + (Math.random() - 0.5) * 0.5, len: 130, life: 1, color, core });
-      this.slashes.push({ x: x2, y: y2, angle: 0.65 + (Math.random() - 0.5) * 0.4, len: 95, life: 1, color: '#f5cb5c', core: '#ffffff' });
+      this.slashes.push({ x: x2, y: y2, angle: -0.65 + (Math.random() - 0.5) * 0.5, len: 135, life: 1, color, core });
+      this.slashes.push({ x: x2, y: y2, angle: 0.65 + (Math.random() - 0.5) * 0.4, len: 95, life: 1, color: '#e5482b', core: '#ffffff' });
       this.rings.push({ x: x2, y: y2, r: 10, maxR: 120, alpha: 1, color, lw: 3.5, speed: 6.2, hex: false });
       for (let i = 0; i < 34; i++) {
         const ang = Math.random() * Math.PI * 2;
@@ -128,7 +127,7 @@ class DuelVFX {
           r: 1.8 + Math.random() * 2.8,
           life: 1,
           decay: 0.025 + Math.random() * 0.02,
-          color: i % 3 === 0 ? '#f5cb5c' : color,
+          color: i % 3 === 0 ? '#f3ece0' : color,
           glow: true,
         });
       }
@@ -212,10 +211,10 @@ class DuelVFX {
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
       ctx.fillStyle = p.gold
-        ? `rgba(245, 203, 92, ${p.alpha * flicker})`
+        ? `rgba(229, 72, 43, ${p.alpha * flicker})`
         : this.turnAccent === 'crimson'
-          ? `rgba(255, 86, 112, ${p.alpha * flicker})`
-          : `rgba(56, 214, 255, ${p.alpha * flicker})`;
+          ? `rgba(229, 72, 43, ${p.alpha * flicker})`
+          : `rgba(243, 236, 224, ${p.alpha * flicker})`;
       ctx.fill();
     }
 
@@ -343,9 +342,9 @@ class DuelVFX {
     const cy = this.mode === 'duel' ? this.h * 0.46 : this.h * 0.34;
     const baseR = Math.min(this.w, this.h) * (this.mode === 'duel' ? 0.28 : 0.36);
     const strokeMain = this.turnAccent === 'crimson'
-      ? 'rgba(218, 92, 104, 0.055)'
-      : 'rgba(130, 178, 224, 0.055)';
-    const strokeGold = 'rgba(214, 178, 96, 0.048)';
+      ? 'rgba(229, 72, 43, 0.075)'
+      : 'rgba(243, 236, 224, 0.055)';
+    const strokeGold = 'rgba(216, 155, 60, 0.055)';
 
     ctx.save();
     ctx.translate(cx, cy);
