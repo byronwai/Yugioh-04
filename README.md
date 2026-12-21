@@ -22,12 +22,17 @@ npm run dev:local
 - Desktop: `http://localhost:8788`
 - Mobile (same Wi-Fi): open the LAN IP URL printed in the terminal (e.g. `http://192.168.x.x:8788`).
 
-## 2. Cloudflare Worker Version
+## 2. Cloudflare Worker Version (Auto-Deployed via GitHub)
+- Live URL: https://yugioh-04-duel.byronwai.workers.dev
+- GitHub Repo: https://github.com/byronwai/Yugioh-04
+- Connected to **Cloudflare Workers Builds** on branch `main` (`npm ci && npm test` → `npx wrangler deploy`).
+
+Local Worker preview:
 ```bash
 npm install
 npm run dev:worker
 ```
-Deploy to Cloudflare Workers (free plan compatible with SQLite Durable Objects):
+Manual deploy (optional):
 ```bash
 npx wrangler login
 npm run deploy:worker
