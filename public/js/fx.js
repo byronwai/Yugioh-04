@@ -18,6 +18,16 @@ class DuelVFX {
     this.rings = [];
     this.beams = [];
     this.slashes = [];
+    this.dragArrow = null; // { x1, y1, x2, y2, snapped }
+    this.targetArcs = []; // [{ x1, y1, x2, y2, color, life }]
+  }
+
+  setDragArrow(arrow) {
+    this.dragArrow = arrow;
+  }
+
+  addTargetArc(x1, y1, x2, y2, color = '#e5482b') {
+    this.targetArcs.push({ x1, y1, x2, y2, color, life: 1 });
   }
 
   mount(canvas) {
@@ -335,6 +345,59 @@ class DuelVFX {
       ctx.fill();
       ctx.restore();
     }
+
+    // 7. Temporary Targeting Arcs (AI actions / Chain links)
+    for (let i = this.targetArcs.length - 1; i >= 0; i--) {
+      const a = this.targetArcs[i];
+      a.life -= 0.016;
+      if (a.life <= 0) { this.targetArcs.splice(i, 1); continue; }
+      this.drawCurvedArrow(ctx, a.x1, a.y1, a.x2, a.y2, a.color, Math.min(1, a.life * 1.4), true);
+    }
+
+    // 8. Live Interactive Drag-to-Attack Targeting Arrow
+    if (this.dragArrow) {
+      const d = this.dragArrow;
+      this.drawCurvedArrow(ctx, d.x1, d.y1, d.x2, d.y2, d.snapped ? '#e5482b' : '#f3ece0', 0.95, d.snapped);
+    }
+  }
+
+  drawCurvedArrow(ctx, x1, y1, x2, y2, color, alpha, hot) {
+    const mx = (x1 + x2) / 2;
+    const my = (y1 + y2) / 2 - Math.min(70, Math.hypot(x2 - x1, y2 - y1) * 0.25);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = hot ? 4.5 : 3;
+    ctx.lineCap = 'round';
+    ctx.setLineDash([10, 7]);
+    ctx.lineDashOffset = -this.t * 110;
+    ctx.shadowBlur = hot ? 16 : 8;
+    ctx.shadowColor = color;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.quadraticCurveTo(mx, my, x2, y2);
+    ctx.stroke();
+
+    // Arrowhead at (x2, y2) tangent to curve end (mx, my) -> (x2, y2)
+    const ang = Math.atan2(y2 - my, x2 - mx);
+    const size = hot ? 15 : 12;
+    ctx.setLineDash([]);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - size * Math.cos(ang - 0.45), y2 - size * Math.sin(ang - 0.45));
+    ctx.lineTo(x2 - size * Math.cos(ang + 0.45), y2 - size * Math.sin(ang + 0.45));
+    ctx.closePath();
+    ctx.fill();
+
+    if (hot) {
+      ctx.strokeStyle = '#f3ece0';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x2, y2, 16 + Math.sin(this.t * 10) * 3, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   drawSacredCircle(ctx) {

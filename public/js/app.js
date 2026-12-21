@@ -1,6 +1,6 @@
-// Yu-Gi-Oh! 04 Format — Modern Game UI + Dynamic Multilingual Card Faces + 60fps Canvas VFX
-// Features: 3-Tier AI Difficulty (Novice / Duelist / 04 Master), Real Official Art + Dynamic ZH/EN/JA Card Text,
-// Animated Rolling LP Counters, Kinetic Attack Slashes, Summon Magic Rings, and Built-in Card Explanations.
+// Yu-Gi-Oh! 04 Format — Pro-Gamer Master Duel Experience
+// FLIP Card Flights · Drag-to-Place & Drag-to-Attack + Live Battle Math · AI Action Telegraphing
+// On-Board Chain Link Medallions (C1/C2) · 04 Chaos GY Light/Dark Counter · Layered Foley SFX
 
 import { CARDS, ATTRIBUTES, RACES, SPELL_SUBTYPES, TRAP_SUBTYPES } from './cards.js';
 import { t } from './i18n.js';
@@ -15,9 +15,9 @@ const appEl = document.getElementById('app');
 
 const ui = {
   lang: localStorage.getItem('ygo04_lang') || detectDefaultLang(),
-  screen: 'menu', // 'menu' | 'duel' | 'lobby'
-  mode: 'ai', // 'ai' | 'pass' | 'pvp'
-  aiDifficulty: localStorage.getItem('ygo04_diff') || 'duelist', // 'novice' | 'duelist' | 'master'
+  screen: 'menu',
+  mode: 'ai',
+  aiDifficulty: localStorage.getItem('ygo04_diff') || 'duelist',
   localState: null,
   view: null,
   myPlayer: 0,
@@ -26,7 +26,7 @@ const ui = {
   roomPollTimer: null,
   roomStatus: null,
   selectedCardUid: null,
-  placing: null, // { action, zoneType: 'monster' | 'st', cardId } — interactive manual slot picker!
+  placing: null, // { action, zoneType: 'monster'|'st', cardId }
   hoveredCardId: 'bls',
   inspectCardId: null,
   zoneModal: null,
@@ -42,16 +42,40 @@ const ui = {
   toastTimer: null,
   lastEventSeq: 0,
   lastPhaseKey: '',
-  lastEnteredUid: null,
+  lastChainLen: 0,
   cutin: null,
   cutinTimer: null,
+  aiReveal: null, // { cardId, verb, meta }
+  aiRevealTimer: null,
   dmgPop: null,
   dmgTimer: null,
   aiTimer: null,
-  // Smooth animated rolling LP values
   displayLp: [8000, 8000],
   lpAnimRaf: null,
   lpHitSide: null,
+  // FLIP animation tracking
+  prevPosMap: new Map(),
+};
+
+// Active pointer drag state (kept outside re-render loop for 60fps zero-lag drag!)
+const drag = {
+  active: false,
+  started: false,
+  kind: null, // 'hand_play' | 'attack'
+  cardUid: null,
+  cardId: null,
+  action: null,
+  zoneType: null,
+  startX: 0,
+  startY: 0,
+  originX: 0,
+  originY: 0,
+  ghostEl: null,
+  tipEl: null,
+  hoverSlot: null,
+  hoverTargetUid: null,
+  hoverDirect: false,
+  suppressClickUntil: 0,
 };
 
 function detectDefaultLang() {
@@ -95,7 +119,20 @@ function triggerCutin(text, cardId = null, boss = false) {
   ui.cutinTimer = setTimeout(() => {
     ui.cutin = null;
     render();
-  }, 1300);
+  }, 1250);
+}
+
+function triggerAiReveal(cardId, verb) {
+  if (!cardId || !CARDS[cardId]) return;
+  const def = CARDS[cardId];
+  const meta = def.kind === 'monster' ? `${def.atk} / ${def.def}` : (def.kind === 'spell' ? SPELL_SUBTYPES[def.subtype]?.[ui.lang] : TRAP_SUBTYPES[def.subtype]?.[ui.lang]);
+  ui.aiReveal = { cardId, verb, meta };
+  clearTimeout(ui.aiRevealTimer);
+  ui.aiRevealTimer = setTimeout(() => {
+    ui.aiReveal = null;
+    const el = document.querySelector('.ai-reveal-card');
+    if (el) el.remove();
+  }, 1450);
 }
 
 function triggerDmgPop(delta) {
@@ -104,8 +141,9 @@ function triggerDmgPop(delta) {
   clearTimeout(ui.dmgTimer);
   ui.dmgTimer = setTimeout(() => {
     ui.dmgPop = null;
-    render();
-  }, 1120);
+    const el = document.querySelector('.md-dmg-pop');
+    if (el) el.remove();
+  }, 1100);
 }
 
 function animateLpCounters(target0, target1) {
@@ -145,6 +183,20 @@ function cardName(cardId, short = false) {
   return (short ? d.shortName?.[ui.lang] : d.name?.[ui.lang]) || d.name.en;
 }
 
+function getChaosInfo(gy = []) {
+  let light = 0, dark = 0, serpent = false;
+  for (const c of gy) {
+    const d = CARDS[c.cardId];
+    if (!d) continue;
+    if (d.kind === 'monster') {
+      if (d.attribute === 'LIGHT') light++;
+      if (d.attribute === 'DARK') dark++;
+    }
+    if (c.cardId === 'serpent') serpent = true;
+  }
+  return { light, dark, serpent, blsLive: light > 0 && dark > 0 };
+}
+
 function getElementCenter(selector, fallbackX, fallbackY) {
   const el = document.querySelector(selector);
   if (el) {
@@ -152,6 +204,78 @@ function getElementCenter(selector, fallbackX, fallbackY) {
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   }
   return { x: fallbackX, y: fallbackY };
+}
+
+// ==================== FLIP SNAPSHOT & FLIGHT ANIMATION ====================
+
+function captureSnapshot() {
+  const rects = new Map();
+  const handDock = document.querySelector('.md-hand-dock');
+  const handScroll = handDock ? handDock.scrollLeft : 0;
+
+  document.querySelectorAll('[data-card-uid]').forEach((el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) {
+      rects.set(el.dataset.cardUid, { left: r.left, top: r.top, width: r.width, height: r.height, isHand: el.classList.contains('hand-card') });
+    }
+  });
+
+  const deckEl = document.querySelector('.my-deck-anchor');
+  const deckRect = deckEl ? deckEl.getBoundingClientRect() : null;
+  return { rects, handScroll, deckRect };
+}
+
+function playFlipFlights(snap) {
+  if (!snap) return;
+  const handDock = document.querySelector('.md-hand-dock');
+  if (handDock && snap.handScroll) handDock.scrollLeft = snap.handScroll;
+
+  const myDeckCenter = snap.deckRect
+    ? { x: snap.deckRect.left + snap.deckRect.width / 2, y: snap.deckRect.top + snap.deckRect.height / 2 }
+    : { x: window.innerWidth - 40, y: window.innerHeight - 160 };
+
+  document.querySelectorAll('[data-card-uid]').forEach((el) => {
+    const uid = el.dataset.cardUid;
+    const nowR = el.getBoundingClientRect();
+    if (nowR.width === 0) return;
+
+    const prev = snap.rects.get(uid);
+    if (prev) {
+      const dx = prev.left + prev.width / 2 - (nowR.left + nowR.width / 2);
+      const dy = prev.top + prev.height / 2 - (nowR.top + nowR.height / 2);
+      if (Math.hypot(dx, dy) > 16) {
+        const sx = Math.max(0.55, Math.min(1.6, prev.width / nowR.width));
+        const sy = Math.max(0.55, Math.min(1.6, prev.height / nowR.height));
+        el.classList.add('flip-flying');
+        el.style.transition = 'none';
+        el.style.transform = `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`;
+        void el.offsetWidth;
+        el.style.transition = 'transform 330ms cubic-bezier(0.2, 0.88, 0.28, 1.04)';
+        el.style.transform = '';
+        setTimeout(() => {
+          el.classList.remove('flip-flying');
+          el.style.transition = '';
+        }, 350);
+      }
+    } else if (el.classList.contains('hand-card') && snap.rects.size > 0) {
+      // Newly drawn card flies smoothly out of the Deck pile into Hand!
+      const dx = myDeckCenter.x - (nowR.left + nowR.width / 2);
+      const dy = myDeckCenter.y - (nowR.top + nowR.height / 2);
+      el.classList.add('flip-flying');
+      el.style.transition = 'none';
+      el.style.transform = `translate(${dx}px, ${dy}px) scale(0.5) rotate(14deg)`;
+      el.style.opacity = '0.35';
+      void el.offsetWidth;
+      el.style.transition = 'transform 340ms cubic-bezier(0.18, 0.89, 0.32, 1.15), opacity 220ms ease-out';
+      el.style.transform = '';
+      el.style.opacity = '1';
+      setTimeout(() => {
+        el.classList.remove('flip-flying');
+        el.style.transition = '';
+        el.style.opacity = '';
+      }, 360);
+    }
+  });
 }
 
 // ==================== GAME LIFECYCLE ====================
@@ -163,7 +287,9 @@ function startSoloAi() {
   ui.localState = createDuelState();
   ui.displayLp = [8000, 8000];
   ui.selectedCardUid = null;
+  ui.placing = null;
   ui.lastPhaseKey = '';
+  ui.lastChainLen = 0;
   ui.screen = 'duel';
   syncLocalView();
   scheduleAiIfNeeded();
@@ -176,7 +302,9 @@ function startPassPlay() {
   ui.displayLp = [8000, 8000];
   ui.myPlayer = ui.localState.turnPlayer;
   ui.selectedCardUid = null;
+  ui.placing = null;
   ui.lastPhaseKey = '';
+  ui.lastChainLen = 0;
   ui.screen = 'duel';
   ui.passPrivacyFor = ui.myPlayer;
   syncLocalView();
@@ -198,18 +326,26 @@ function syncLocalView() {
       ui.myPlayer = active;
       ui.passPrivacyFor = active;
       ui.selectedCardUid = null;
+      ui.placing = null;
     }
   }
   ui.view = getPlayerView(ui.localState, ui.myPlayer);
   const vfxAction = prepareViewEvents(ui.view);
-  render();
-  firePostRenderVfx(vfxAction);
+  renderWithFlip();
+  firePostRenderVfx(vfxAction, ui.view);
   animateLpCounters(ui.view.players[0].lp, ui.view.players[1].lp);
 }
 
 function prepareViewEvents(view) {
   if (!view) return null;
   vfx.setContext('duel', view.turnPlayer === ui.myPlayer ? 'cyan' : 'crimson');
+
+  // Chain link sound when chain grows
+  const curChainLen = (view.chain || []).length;
+  if (curChainLen > ui.lastChainLen) {
+    sfx.chain(curChainLen);
+  }
+  ui.lastChainLen = curChainLen;
 
   const phaseKey = `${view.turn}_${view.turnPlayer}_${view.phase}`;
   if (phaseKey !== ui.lastPhaseKey && view.winner === null) {
@@ -226,17 +362,22 @@ function prepareViewEvents(view) {
   if (!ev || ev.seq === ui.lastEventSeq) return null;
   ui.lastEventSeq = ev.seq;
 
+  const isEnemyEvent = ev.player !== undefined && ev.player !== ui.myPlayer;
+
   if (ev.type === 'draw') sfx.draw();
   else if (ev.type === 'summon') {
-    sfx.summon();
     const isBoss = ['bls', 'jinzo', 'parshath'].includes(ev.cardId);
+    sfx.summon(isBoss);
     if (isBoss) triggerCutin(cardName(ev.cardId, true), ev.cardId, true);
+    else if (isEnemyEvent && ev.cardId) triggerAiReveal(ev.cardId, 'SUMMON');
     if (ev.cardId) ui.hoveredCardId = ev.cardId;
-  } else if (ev.type === 'set') sfx.set();
-  else if (ev.type === 'activate') {
+  } else if (ev.type === 'set') {
+    sfx.set();
+  } else if (ev.type === 'activate') {
     sfx.activate();
     if (ev.cardId) {
       ui.hoveredCardId = ev.cardId;
+      if (isEnemyEvent) triggerAiReveal(ev.cardId, 'ACTIVATE');
       if (['heavy_storm', 'pot_of_greed', 'torrential', 'ring', 'bottomless', 'sakuretsu', 'change_of_heart', 'lightning_vortex', 'swords', 'painful_choice'].includes(ev.cardId)) {
         triggerCutin(cardName(ev.cardId, true), ev.cardId, false);
       }
@@ -260,10 +401,22 @@ function prepareViewEvents(view) {
   return ev;
 }
 
-function firePostRenderVfx(ev) {
-  if (!ev) return;
+function firePostRenderVfx(ev, view) {
   const cx = window.innerWidth / 2;
   const cy = window.innerHeight * 0.48;
+
+  // Draw live chain targeting arcs for any active chain links with targets!
+  if (view?.chain?.length) {
+    for (const cl of view.chain) {
+      if (cl.cardUid && cl.targetUid) {
+        const p1 = getElementCenter(`[data-card-uid="${cl.cardUid}"]`, cx, cy);
+        const p2 = getElementCenter(`[data-card-uid="${cl.targetUid}"]`, cx, cy);
+        vfx.addTargetArc(p1.x, p1.y, p2.x, p2.y, '#e5482b');
+      }
+    }
+  }
+
+  if (!ev) return;
 
   if (ev.type === 'summon') {
     const isBoss = ['bls', 'jinzo', 'parshath'].includes(ev.cardId);
@@ -274,11 +427,32 @@ function firePostRenderVfx(ev) {
     vfx.spawnActivate(cx, ev.player === ui.myPlayer ? cy + 90 : cy - 90, isTrap);
   } else if (ev.type === 'attack') {
     const isMyAtk = ev.player === ui.myPlayer;
-    const p1 = getElementCenter(`[data-card-uid="${ev.attackerUid}"]`, cx, isMyAtk ? cy + 80 : cy - 80);
+    const atkEl = document.querySelector(`[data-card-uid="${ev.attackerUid}"]`);
     const targetSel = ev.targetUid
       ? `[data-card-uid="${ev.targetUid}"]`
       : (isMyAtk ? '.lp-plate.opp' : '.lp-plate:not(.opp)');
+    const defEl = document.querySelector(targetSel);
+    const p1 = getElementCenter(`[data-card-uid="${ev.attackerUid}"]`, cx, isMyAtk ? cy + 80 : cy - 80);
     const p2 = getElementCenter(targetSel, cx, isMyAtk ? 90 : window.innerHeight - 130);
+
+    // Physical card lunge toward defender + recoil on impact!
+    if (atkEl) {
+      const dx = (p2.x - p1.x) * 0.34;
+      const dy = (p2.y - p1.y) * 0.34;
+      atkEl.classList.add('vfx-lunge');
+      atkEl.style.transform = `translate(${dx}px, ${dy}px) scale(1.12)`;
+      setTimeout(() => {
+        atkEl.style.transform = '';
+        setTimeout(() => atkEl.classList.remove('vfx-lunge'), 180);
+      }, 160);
+    }
+    if (defEl && ev.targetUid) {
+      setTimeout(() => {
+        defEl.classList.add('vfx-recoil');
+        setTimeout(() => defEl.classList.remove('vfx-recoil'), 300);
+      }, 150);
+    }
+
     vfx.spawnAttack(p1.x, p1.y, p2.x, p2.y, isMyAtk);
   } else if (ev.type === 'wipe') {
     vfx.spawnBurst(cx, cy, 'destroy');
@@ -308,8 +482,8 @@ async function dispatchAction(action) {
       if (data.view) {
         ui.view = data.view;
         const ev = prepareViewEvents(ui.view);
-        render();
-        firePostRenderVfx(ev);
+        renderWithFlip();
+        firePostRenderVfx(ev, ui.view);
         animateLpCounters(ui.view.players[0].lp, ui.view.players[1].lp);
       }
     } catch {
@@ -336,7 +510,11 @@ function scheduleAiIfNeeded() {
     : ui.localState.turnPlayer === aiPlayer;
   if (!needsAi) return;
 
-  const delay = ui.aiDifficulty === 'master' ? 520 : ui.aiDifficulty === 'novice' ? 680 : 580;
+  // Readable pacing: give player time to read major AI plays (summon/activate/attack), stay snappy on phase shifts!
+  const lastEv = ui.localState.lastEvent?.type;
+  const dramatic = ['summon', 'activate', 'attack', 'fiber_jar', 'wipe'].includes(lastEv);
+  const delay = dramatic ? 920 : 480;
+
   ui.aiTimer = setTimeout(() => {
     const act = chooseAiAction(ui.localState, aiPlayer, ui.aiDifficulty);
     if (act) {
@@ -423,8 +601,8 @@ function startRoomPolling() {
           render();
         } else if (changed) {
           const ev = prepareViewEvents(ui.view);
-          render();
-          firePostRenderVfx(ev);
+          renderWithFlip();
+          firePostRenderVfx(ev, ui.view);
           animateLpCounters(ui.view.players[0].lp, ui.view.players[1].lp);
         }
       }
@@ -457,13 +635,34 @@ async function fetchLanInfo() {
 
 // ==================== RENDERING ====================
 
+function renderWithFlip() {
+  const snap = ui.screen === 'duel' ? captureSnapshot() : null;
+  render();
+  if (snap) playFlipFlights(snap);
+}
+
 function render() {
   if (ui.screen !== 'duel') vfx.setContext('menu', 'cyan');
+
+  // Preserve hand scroll even on non-FLIP UI-only renders (like tapping a hand card!)
+  const prevDock = document.querySelector('.md-hand-dock');
+  const savedScroll = prevDock ? prevDock.scrollLeft : 0;
 
   let html = '';
   if (ui.screen === 'menu') html = renderMenu();
   else if (ui.screen === 'lobby') html = renderLobby();
   else html = renderDuel();
+
+  if (ui.aiReveal && ui.screen === 'duel') {
+    html += `<div class="ai-reveal-card">
+      <div class="ai-reveal-art">${renderAuthenticCard(ui.aiReveal.cardId, ui.lang, 'thumb')}</div>
+      <div style="min-width:0">
+        <div class="ai-reveal-verb">OPPONENT · ${escapeHtml(ui.aiReveal.verb)}</div>
+        <div class="ai-reveal-name">${escapeHtml(cardName(ui.aiReveal.cardId))}</div>
+        <div class="ai-reveal-meta">${escapeHtml(ui.aiReveal.meta)}</div>
+      </div>
+    </div>`;
+  }
 
   if (ui.cutin) {
     html += `<div class="md-cutin ${ui.cutin.boss ? 'boss' : ''}">
@@ -486,6 +685,8 @@ function render() {
   if (ui.toastMsg) html += `<div class="toast">${escapeHtml(ui.toastMsg)}</div>`;
 
   appEl.innerHTML = html;
+  const newDock = document.querySelector('.md-hand-dock');
+  if (newDock && savedScroll) newDock.scrollLeft = savedScroll;
   bindEvents();
 }
 
@@ -495,6 +696,15 @@ function renderLangPill() {
     <button class="lang-btn ${ui.lang === 'en' ? 'active' : ''}" data-lang="en">EN</button>
     <button class="lang-btn ${ui.lang === 'ja' ? 'active' : ''}" data-lang="ja">日本語</button>
   </div>`;
+}
+
+function renderChaosBadge(gy) {
+  const c = getChaosInfo(gy);
+  const lChar = ui.lang === 'en' ? 'L' : '光';
+  const dChar = ui.lang === 'en' ? 'D' : '闇';
+  return `<span class="chaos-pill ${c.blsLive ? 'bls-live' : ''}" title="BLS Chaos GY (LIGHT / DARK)">
+    <span class="c-l">${lChar}${c.light}</span><span class="c-d">${dChar}${c.dark}</span>${c.serpent ? '<span class="c-serp" title="Sinister Serpent"></span>' : ''}
+  </span>`;
 }
 
 function renderMenu() {
@@ -526,7 +736,6 @@ function renderMenu() {
     </section>
 
     <section class="lobby-grid">
-      <!-- Solo Duel Panel with 3-Tier Difficulty Selector -->
       <div class="solo-panel">
         <div class="panel-head">
           <div class="panel-title-wrap">
@@ -561,7 +770,6 @@ function renderMenu() {
         </button>
       </div>
 
-      <!-- Right Side: Online PvP Room + Pass&Play + 04 Codex -->
       <div class="lobby-side-col">
         <div class="glass-panel">
           <div class="panel-title-wrap">
@@ -600,12 +808,12 @@ function renderMenu() {
 function renderLobby() {
   const inviteUrl = `${location.origin}/?room=${ui.roomCode}`;
   return `<div class="lobby-shell" style="justify-content:center;max-width:520px">
-    <div class="glass-panel" style="text-align:center;padding:24px;border-top:2px solid var(--gold)">
+    <div class="glass-panel" style="text-align:center;padding:24px;border-top:3px solid var(--shu-58)">
       <div class="panel-ico violet" style="margin:0 auto">${ICONS.globe}</div>
       <h2 class="hero-title" style="font-size:20px">${t(ui.lang, 'roomCodeLabel')}</h2>
-      <div style="font-size:48px;font-weight:900;letter-spacing:10px;color:#fff4cc;margin:8px 0;text-shadow:0 0 24px rgba(56,220,255,0.75)">${ui.roomCode}</div>
+      <div style="font-size:48px;font-weight:900;letter-spacing:10px;color:var(--bone);margin:8px 0">${ui.roomCode}</div>
       <p class="hero-sub">${t(ui.lang, 'roomWaiting')}</p>
-      <div style="font-size:11.5px;color:var(--cyan);word-break:break-all;background:rgba(0,0,0,0.45);padding:9px;border-radius:6px;border:1px solid var(--border-cyan)">${escapeHtml(inviteUrl)}</div>
+      <div style="font-size:11.5px;color:var(--ochre-78);word-break:break-all;background:var(--g-10);padding:9px;border-radius:2px;border:1px solid var(--g-32)">${escapeHtml(inviteUrl)}</div>
       <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:8px">
         <button class="btn gold" id="btnCopyInvite">${ICONS.copy} ${t(ui.lang, 'copyLink')}</button>
         <button class="btn" id="btnBackMenu">${t(ui.lang, 'backHome')}</button>
@@ -645,6 +853,12 @@ function renderDuel() {
       : []
   );
 
+  // Map cardUid -> Chain Link number (C1, C2, ...)
+  const chainMap = new Map();
+  for (const cl of v.chain || []) {
+    if (cl.cardUid) chainMap.set(cl.cardUid, cl.link);
+  }
+
   const oppSwords = oppPl.st.find((s) => s && !s.hidden && s.cardId === 'swords');
   const mySwords = myPl.st.find((s) => s && !s.hidden && s.cardId === 'swords');
 
@@ -672,6 +886,7 @@ function renderDuel() {
             <button class="icon-btn" id="btnOpenGuideDuel" title="${t(ui.lang, 'menuRules')}">${ICONS.book}</button>
             <button class="icon-btn" id="btnToggleMute">${sfx.muted ? ICONS.soundOff : ICONS.soundOn}</button>
             <button class="icon-btn" id="btnCycleLang">${ui.lang.toUpperCase()}</button>
+            ${v.winner === null ? `<button class="icon-btn" id="btnSurrender" title="${t(ui.lang, 'surrender')}">${ICONS.flag}</button>` : ''}
             <button class="icon-btn" id="btnBackMenu">${ICONS.close}</button>
           </div>
         </div>
@@ -688,7 +903,8 @@ function renderDuel() {
             </div>
           </div>
 
-          <div style="display:flex;align-items:center;gap:6px">
+          <div style="display:flex;align-items:center;gap:5px">
+            ${renderChaosBadge(oppPl.gy)}
             <div class="mobile-piles">
               <span class="mobile-pile-chip">${t(ui.lang, 'deck')}<span>${oppPl.deckCount}</span></span>
               <button class="mobile-pile-chip" data-zone-view="opp_gy">${t(ui.lang, 'gy')}<span>${oppPl.gy.length}</span></button>
@@ -704,7 +920,7 @@ function renderDuel() {
         </div>
       </div>
 
-      <!-- 3D Perspective Master Duel Field Mat -->
+      <!-- 3D Perspective Basalt Duel Mat -->
       <div class="md-field-viewport">
         <div class="md-mat-3d">
           <div class="mat-flank">
@@ -731,10 +947,10 @@ function renderDuel() {
 
           <div class="mat-center">
             <div class="zone-row">
-              ${[4, 3, 2, 1, 0].map((i) => renderFieldSlot(oppPl.st[i], true, true, actionableUids, targetableUids)).join('')}
+              ${[4, 3, 2, 1, 0].map((i) => renderFieldSlot(oppPl.st[i], true, true, actionableUids, targetableUids, chainMap, i)).join('')}
             </div>
             <div class="zone-row">
-              ${[4, 3, 2, 1, 0].map((i) => renderFieldSlot(oppPl.monsters[i], true, false, actionableUids, targetableUids)).join('')}
+              ${[4, 3, 2, 1, 0].map((i) => renderFieldSlot(oppPl.monsters[i], true, false, actionableUids, targetableUids, chainMap, i)).join('')}
             </div>
 
             <div class="md-phase-seam">
@@ -750,15 +966,15 @@ function renderDuel() {
                 ${canToBp ? `<button class="btn gold sm" data-open-act="to_bp">${ICONS.swords} ${t(ui.lang, 'toBP')}</button>` : ''}
                 ${canToMp2 ? `<button class="btn cyan sm" data-open-act="to_mp2">${t(ui.lang, 'toMP2')}</button>` : ''}
                 ${canEnd ? `<button class="btn danger sm" data-open-act="end_turn">${t(ui.lang, 'endTurn')}</button>` : ''}
-                ${!isMyTurn && !isMyPrompt && v.winner === null ? `<span style="font-size:10.5px;color:var(--cyan);font-weight:800">${t(ui.lang, 'oppTurnWait')}</span>` : ''}
+                ${!isMyTurn && !isMyPrompt && v.winner === null ? `<span style="font-size:10.5px;color:var(--ochre-78);font-weight:800">${t(ui.lang, 'oppTurnWait')}</span>` : ''}
               </div>
             </div>
 
             <div class="zone-row">
-              ${[0, 1, 2, 3, 4].map((i) => renderFieldSlot(myPl.monsters[i], false, false, actionableUids, targetableUids, i)).join('')}
+              ${[0, 1, 2, 3, 4].map((i) => renderFieldSlot(myPl.monsters[i], false, false, actionableUids, targetableUids, chainMap, i)).join('')}
             </div>
             <div class="zone-row">
-              ${[0, 1, 2, 3, 4].map((i) => renderFieldSlot(myPl.st[i], false, true, actionableUids, targetableUids, i)).join('')}
+              ${[0, 1, 2, 3, 4].map((i) => renderFieldSlot(myPl.st[i], false, true, actionableUids, targetableUids, chainMap, i)).join('')}
             </div>
           </div>
 
@@ -776,7 +992,7 @@ function renderDuel() {
                 <span class="pile-label">${t(ui.lang, 'gy')}</span>
                 <span class="pile-count">${myPl.gy.length}</span>
               </div>
-              <div class="pile-slot deck-pile" title="${t(ui.lang, 'deck')}" style="max-height:46%">
+              <div class="pile-slot deck-pile my-deck-anchor" title="${t(ui.lang, 'deck')}" style="max-height:46%">
                 ${myPl.deckCount > 0 ? renderCardBackImage() : ''}
                 <span class="pile-label">${t(ui.lang, 'deck')}</span>
                 <span class="pile-count">${myPl.deckCount}</span>
@@ -786,7 +1002,7 @@ function renderDuel() {
         </div>
       </div>
 
-      <!-- Bottom Player LP Plate + Fanned Dynamic Hand -->
+      <!-- Bottom Player LP Plate + Chaos GY Counter + Draggable Fanned Hand -->
       <div class="md-bottom-cluster">
         <div class="md-hud-row" style="padding-bottom:0">
           <div class="lp-plate ${ui.lpHitSide === me ? 'lp-hit' : ''}">
@@ -801,12 +1017,12 @@ function renderDuel() {
           </div>
 
           <div style="display:flex;gap:5px;align-items:center">
+            ${renderChaosBadge(myPl.gy)}
             <div class="mobile-piles">
-              <span class="mobile-pile-chip">${t(ui.lang, 'deck')}<span>${myPl.deckCount}</span></span>
+              <span class="mobile-pile-chip my-deck-anchor">${t(ui.lang, 'deck')}<span>${myPl.deckCount}</span></span>
               <button class="mobile-pile-chip" data-zone-view="my_gy">${t(ui.lang, 'gy')}<span>${myPl.gy.length}</span></button>
               <button class="mobile-pile-chip ban" data-zone-view="my_ban">${t(ui.lang, 'banished')}<span>${myPl.banished.length}</span></button>
             </div>
-            ${v.winner === null ? `<button class="icon-btn" id="btnSurrender" title="${t(ui.lang, 'surrender')}">${ICONS.flag}</button>` : ''}
           </div>
         </div>
 
@@ -820,7 +1036,7 @@ function renderDuel() {
               ${renderAuthenticCard(c.cardId, ui.lang, 'hand')}
             </div>`;
           }).join('')}
-          ${myPl.hand.length === 0 ? `<div style="margin:auto;color:var(--text-dim);font-size:12px">${t(ui.lang, 'emptyZone')}</div>` : ''}
+          ${myPl.hand.length === 0 ? `<div style="margin:auto;color:var(--g-68);font-size:12px">${t(ui.lang, 'emptyZone')}</div>` : ''}
         </div>
       </div>
 
@@ -830,26 +1046,31 @@ function renderDuel() {
   </div>`;
 }
 
-function renderFieldSlot(card, isOppSide, isStZone, actionableUids, targetableUids, slotIdx = -1) {
+function renderFieldSlot(card, isOppSide, isStZone, actionableUids, targetableUids, chainMap, slotIdx = -1) {
   const isPlaceable = !isOppSide && !card && ui.placing && ui.placing.zoneType === (isStZone ? 'st' : 'monster');
+  const zoneKey = isStZone ? 'st' : 'monster';
   const slotCls = `md-slot ${isOppSide ? 'opp-side' : ''} ${isStZone ? 'st-zone' : ''} ${isPlaceable ? 'placeable' : ''}`;
+  const slotAttrs = !isOppSide ? `data-drop-zone="${zoneKey}" data-drop-slot="${slotIdx}"` : '';
+
   if (!card) {
     if (isPlaceable) {
-      return `<div class="${slotCls}" data-place-slot="${slotIdx}"><span class="place-plus">+</span></div>`;
+      return `<div class="${slotCls}" ${slotAttrs} data-place-slot="${slotIdx}"><span class="place-plus">+</span></div>`;
     }
-    return `<div class="${slotCls}"></div>`;
+    return `<div class="${slotCls}" ${slotAttrs}></div>`;
   }
 
   const isTarget = targetableUids.has(card.uid);
   const isAct = !isTarget && actionableUids.has(card.uid);
   const isSel = ui.selectedCardUid === card.uid;
   const isDef = !isStZone && card.pos === 'DEF';
-  const justEntered = card.summonedTurn === ui.view?.turn && ui.view?.lastEvent?.type === 'summon' && ui.view?.lastEvent?.cardId === card.cardId;
+  const chainLink = chainMap.get(card.uid);
 
   if (card.hidden) {
-    return `<div class="${slotCls}">
-      <div class="field-card ${isDef ? 'def-pos' : ''} ${isTarget ? 'targetable' : ''}" data-card-uid="${card.uid}">
+    return `<div class="${slotCls}" ${slotAttrs}>
+      <div class="field-card ${isDef ? 'def-pos' : ''} ${isTarget ? 'targetable' : ''}"
+        data-card-uid="${card.uid}" data-opp-monster="${isOppSide && !isStZone ? '1' : ''}">
         <div class="field-card-visual">${renderCardBackImage()}</div>
+        ${chainLink ? `<span class="chain-medallion">C${chainLink}</span>` : ''}
       </div>
     </div>`;
   }
@@ -861,9 +1082,11 @@ function renderFieldSlot(card, isOppSide, isStZone, actionableUids, targetableUi
   const isBoosted = def.kind === 'monster' && atk > def.atk;
   const isNerfed = def.kind === 'monster' && atk < def.atk;
 
-  return `<div class="${slotCls}">
-    <div class="field-card ${isDef ? 'def-pos' : ''} ${isAct ? 'actionable' : ''} ${isTarget ? 'targetable' : ''} ${isSel ? 'selected' : ''} ${justEntered ? 'just-entered' : ''}"
-      data-card-uid="${card.uid}" data-hover-id="${card.cardId}">
+  return `<div class="${slotCls}" ${slotAttrs}>
+    <div class="field-card ${isDef ? 'def-pos' : ''} ${isAct ? 'actionable' : ''} ${isTarget ? 'targetable' : ''} ${isSel ? 'selected' : ''}"
+      data-card-uid="${card.uid}" data-hover-id="${card.cardId}"
+      data-opp-monster="${isOppSide && !isStZone ? '1' : ''}"
+      data-my-attacker="${!isOppSide && !isStZone && actionableUids.has(card.uid) && ui.view?.phase === 'BP' ? '1' : ''}">
       <div class="field-card-visual">
         ${isOwnFaceDown ? renderCardBackImage() : renderAuthenticCard(card.cardId, ui.lang, 'field', { effectiveAtk: atk, effectiveDef: df })}
       </div>
@@ -874,7 +1097,15 @@ function renderFieldSlot(card, isOppSide, isStZone, actionableUids, targetableUi
         </span>` : ''}
       ${card.counters > 0 ? `<span class="md-badge-float">${card.counters}</span>` : ''}
       ${card.cardId === 'swords' && card.swordsTurnsLeft > 0 ? `<span class="md-badge-float">${card.swordsTurnsLeft}T</span>` : ''}
+      ${chainLink ? `<span class="chain-medallion">C${chainLink}</span>` : ''}
     </div>
+  </div>`;
+}
+
+function renderChainStrip(chain) {
+  if (!chain || chain.length === 0) return '';
+  return `<div class="chain-strip">
+    ${chain.map((cl) => `<span class="chain-tag"><b>C${cl.link}</b> ${escapeHtml(cardName(cl.cardId, true))}</span>`).join('<span>→</span>')}
   </div>`;
 }
 
@@ -953,6 +1184,7 @@ function renderPendingPrompt(p) {
   const me = ui.myPlayer;
   const myPl = v.players[me];
   const oppPl = v.players[opp(me)];
+  const chainStrip = renderChainStrip(v.chain);
 
   if (p.type === 'summon_priority') {
     return `<div class="md-command-bar top-dock">
@@ -966,12 +1198,7 @@ function renderPendingPrompt(p) {
   }
 
   if (['exarion_pierce', 'lily_boost', 'ddwl_banish', 'serpent_return'].includes(p.type)) {
-    const keyMap = {
-      exarion_pierce: 'promptExarion',
-      lily_boost: 'promptLily',
-      ddwl_banish: 'promptDdwl',
-      serpent_return: 'promptSerpent',
-    };
+    const keyMap = { exarion_pierce: 'promptExarion', lily_boost: 'promptLily', ddwl_banish: 'promptDdwl', serpent_return: 'promptSerpent' };
     return `<div class="md-command-bar top-dock">
       <div class="md-command-title">${ICONS.bolt} ${t(ui.lang, keyMap[p.type])}</div>
       <div class="md-command-btns">
@@ -1012,6 +1239,7 @@ function renderPendingPrompt(p) {
 
     const topDock = ['response_window', 'select_tribute', 'select_discard', 'hand_limit_discard'].includes(p.type);
     return `<div class="md-command-bar ${topDock ? 'top-dock' : ''}">
+      ${chainStrip}
       <div class="md-command-title">${ICONS.target} ${escapeHtml(title)}</div>
       <div class="md-command-btns">
         ${p.type === 'response_window' ? `<button class="btn" data-pend='{"pass":true}'>${t(ui.lang, 'pass')}</button>` : ''}
@@ -1020,7 +1248,7 @@ function renderPendingPrompt(p) {
     </div>`;
   }
 
-  // Modal Picker Prompts with Dynamic Localized Authentic Cards
+  // Modal Pickers
   let modalTitle = '';
   let cards = [];
   let allowSkip = false;
@@ -1121,7 +1349,7 @@ function renderInspectModal(cardId) {
               ${def.preErrata ? `<span class="badge red">${t(ui.lang, 'preErrataBadge')}</span>` : ''}
               ${def.isFlip ? `<span class="badge cyan">${t(ui.lang, 'flipBadge')}</span>` : ''}
             </div>
-            <div style="background:rgba(2,6,16,0.65);border:1px solid var(--border-cyan);border-radius:6px;padding:10px;white-space:pre-line;font-size:12.5px;line-height:1.55">${escapeHtml(def.text[ui.lang])}</div>
+            <div style="background:var(--g-10);border:1px solid var(--g-32);border-radius:3px;padding:10px;white-space:pre-line;font-size:12.5px;line-height:1.55">${escapeHtml(def.text[ui.lang])}</div>
             <div class="side-card-tip"><strong>04 TIP:</strong> ${escapeHtml(def.tip[ui.lang])}</div>
           </div>
         </div>
@@ -1139,7 +1367,7 @@ function renderZoneModal() {
         <button class="icon-btn" data-close-modal="zone">${ICONS.close}</button>
       </div>
       <div class="modal-body">
-        ${zm.cards.length === 0 ? `<p style="color:var(--text-dim);text-align:center">${t(ui.lang, 'emptyZone')}</p>` : `
+        ${zm.cards.length === 0 ? `<p style="color:var(--g-68);text-align:center">${t(ui.lang, 'emptyZone')}</p>` : `
           <div class="picker-grid">
             ${zm.cards.slice().reverse().map((c) => `<div class="picker-item" data-inspect="${c.cardId}">${renderAuthenticCard(c.cardId, ui.lang, 'hand')}</div>`).join('')}
           </div>
@@ -1178,15 +1406,15 @@ function renderGuideModal() {
         <button class="tab-btn ${ui.guideTab === 'diff' ? 'active' : ''}" data-guide-tab="diff">${t(ui.lang, 'guideTabDiff')}</button>
       </div>
       <div class="modal-body">
-        ${ui.guideTab === 'rules' ? t(ui.lang, 'guideRulesHtml') + `<p style="font-size:11px;color:var(--text-dim)">${t(ui.lang, 'guideSource')}</p>` : ''}
+        ${ui.guideTab === 'rules' ? t(ui.lang, 'guideRulesHtml') + `<p style="font-size:11px;color:var(--g-68)">${t(ui.lang, 'guideSource')}</p>` : ''}
         ${ui.guideTab === 'diff' ? t(ui.lang, 'guideDiffHtml') : ''}
         ${ui.guideTab === 'deck' ? `
           <div class="badge cyan" style="align-self:flex-start">${t(ui.lang, 'statsSummary')}</div>
           ${deckList.map((c) => `<div class="codex-row" data-inspect="${c.id}">
             <div class="codex-thumb">${renderAuthenticCard(c.id, ui.lang, 'thumb')}</div>
             <div style="flex:1;min-width:0">
-              <div style="font-weight:800;font-size:13px">${escapeHtml(c.name[ui.lang])} <span style="color:var(--gold)">×${c.count}</span></div>
-              <div style="font-size:11px;color:var(--text-dim)">${c.kind === 'monster' ? `${ATTRIBUTES[c.attribute][ui.lang]} · Lv${c.level} · ${c.atk}/${c.def}` : (c.kind === 'spell' ? SPELL_SUBTYPES[c.subtype][ui.lang] : TRAP_SUBTYPES[c.subtype][ui.lang])} ${c.preErrata ? '· ' + t(ui.lang, 'preErrataBadge') : ''}</div>
+              <div style="font-weight:800;font-size:13px">${escapeHtml(c.name[ui.lang])} <span style="color:var(--ochre-78)">×${c.count}</span></div>
+              <div style="font-size:11px;color:var(--g-68)">${c.kind === 'monster' ? `${ATTRIBUTES[c.attribute][ui.lang]} · Lv${c.level} · ${c.atk}/${c.def}` : (c.kind === 'spell' ? SPELL_SUBTYPES[c.subtype][ui.lang] : TRAP_SUBTYPES[c.subtype][ui.lang])} ${c.preErrata ? '· ' + t(ui.lang, 'preErrataBadge') : ''}</div>
             </div>
           </div>`).join('')}
         ` : ''}
@@ -1204,7 +1432,7 @@ function renderLanModal() {
       </div>
       <div class="modal-body">
         <p>${t(ui.lang, 'mobileAccessDesc')}</p>
-        ${ui.lanUrls.map((u) => `<div style="background:rgba(0,0,0,0.45);padding:10px;border-radius:6px;border:1px solid var(--border-cyan);font-family:monospace;font-size:13.5px;color:var(--cyan);word-break:break-all">${escapeHtml(u)}</div>`).join('')}
+        ${ui.lanUrls.map((u) => `<div style="background:var(--g-10);padding:10px;border-radius:2px;border:1px solid var(--g-32);font-family:monospace;font-size:13.5px;color:var(--ochre-78);word-break:break-all">${escapeHtml(u)}</div>`).join('')}
       </div>
     </div>
   </div>`;
@@ -1274,32 +1502,174 @@ function updateSideInspectorDom(cardId) {
   el.replaceWith(tmp.firstElementChild);
 }
 
+// ==================== DRAG-TO-PLAY & DRAG-TO-ATTACK + LIVE BATTLE MATH ====================
+
+function computeBattlePreview(attackerCard, defenderCard) {
+  const aAtk = attackerCard.effectiveAtk ?? CARDS[attackerCard.cardId]?.atk ?? 0;
+  if (!defenderCard) {
+    return { text: `DIRECT · -${aAtk} LP`, cls: 'win' };
+  }
+  if (defenderCard.hidden) {
+    return { text: `${aAtk} vs FACE-DOWN`, cls: 'even' };
+  }
+  if (defenderCard.pos === 'ATK') {
+    const dAtk = defenderCard.effectiveAtk ?? CARDS[defenderCard.cardId]?.atk ?? 0;
+    if (aAtk > dAtk) return { text: `${aAtk} vs ${dAtk} · -${aAtk - dAtk} LP`, cls: 'win' };
+    if (aAtk < dAtk) return { text: `${aAtk} vs ${dAtk} · RECOIL -${dAtk - aAtk}`, cls: 'lose' };
+    return { text: `${aAtk} vs ${dAtk} · CRASH`, cls: 'even' };
+  } else {
+    const dDef = defenderCard.effectiveDef ?? CARDS[defenderCard.cardId]?.def ?? 0;
+    if (aAtk > dDef) return { text: `${aAtk} vs DEF ${dDef} · DESTROY`, cls: 'win' };
+    if (aAtk < dDef) return { text: `${aAtk} vs DEF ${dDef} · RECOIL -${dDef - aAtk}`, cls: 'lose' };
+    return { text: `${aAtk} vs DEF ${dDef} · BLOCK`, cls: 'even' };
+  }
+}
+
+function showBattleTip(x, y, info) {
+  if (!drag.tipEl) {
+    drag.tipEl = document.createElement('div');
+    document.body.appendChild(drag.tipEl);
+  }
+  drag.tipEl.className = `battle-preview-tip ${info.cls}`;
+  drag.tipEl.textContent = info.text;
+  drag.tipEl.style.left = `${x}px`;
+  drag.tipEl.style.top = `${y}px`;
+}
+
+function clearDragVisuals() {
+  if (drag.ghostEl) { drag.ghostEl.remove(); drag.ghostEl = null; }
+  if (drag.tipEl) { drag.tipEl.remove(); drag.tipEl = null; }
+  vfx.setDragArrow(null);
+  document.querySelectorAll('.md-slot.placeable.drag-hl').forEach((el) => {
+    el.classList.remove('placeable', 'drag-hl');
+    const p = el.querySelector('.place-plus');
+    if (p) p.remove();
+  });
+  drag.active = false;
+  drag.started = false;
+  drag.hoverSlot = null;
+  drag.hoverTargetUid = null;
+  drag.hoverDirect = false;
+}
+
+function initGlobalDragListeners() {
+  if (window._ygoDragInit) return;
+  window._ygoDragInit = true;
+
+  window.addEventListener('pointermove', (ev) => {
+    if (!drag.active) return;
+    const dist = Math.hypot(ev.clientX - drag.startX, ev.clientY - drag.startY);
+    if (!drag.started && dist > 14) {
+      drag.started = true;
+      if (drag.kind === 'hand_play') {
+        drag.ghostEl = document.createElement('div');
+        drag.ghostEl.className = 'drag-ghost';
+        drag.ghostEl.innerHTML = renderAuthenticCard(drag.cardId, ui.lang, 'hand');
+        document.body.appendChild(drag.ghostEl);
+        // Highlight empty valid slots in that zone
+        document.querySelectorAll(`[data-drop-zone="${drag.zoneType}"]`).forEach((slotEl) => {
+          if (!slotEl.querySelector('.field-card')) {
+            slotEl.classList.add('placeable', 'drag-hl');
+            if (!slotEl.querySelector('.place-plus')) {
+              const plus = document.createElement('span');
+              plus.className = 'place-plus';
+              plus.textContent = '+';
+              slotEl.appendChild(plus);
+            }
+          }
+        });
+      }
+    }
+    if (!drag.started) return;
+
+    if (drag.kind === 'hand_play' && drag.ghostEl) {
+      drag.ghostEl.style.left = `${ev.clientX}px`;
+      drag.ghostEl.style.top = `${ev.clientY}px`;
+      const hit = document.elementsFromPoint(ev.clientX, ev.clientY).find((el) => el.dataset?.dropZone === drag.zoneType && !el.querySelector('.field-card'));
+      drag.hoverSlot = hit ? Number(hit.dataset.dropSlot) : null;
+    } else if (drag.kind === 'attack') {
+      const v = ui.view;
+      const enemy = opp(ui.myPlayer);
+      const oppMonsters = v?.players?.[enemy]?.monsters?.filter((m) => m !== null) || [];
+      const hits = document.elementsFromPoint(ev.clientX, ev.clientY);
+      const oppCardEl = hits.find((el) => el.dataset?.oppMonster === '1');
+      const oppPlateEl = hits.find((el) => el.classList?.contains('lp-plate') && el.classList?.contains('opp'));
+      const atkCard = findCardInView(v, drag.cardUid);
+
+      if (oppCardEl && atkCard) {
+        const r = oppCardEl.getBoundingClientRect();
+        const tx = r.left + r.width / 2;
+        const ty = r.top + r.height / 2;
+        drag.hoverTargetUid = oppCardEl.dataset.cardUid;
+        drag.hoverDirect = false;
+        vfx.setDragArrow({ x1: drag.originX, y1: drag.originY, x2: tx, y2: ty, snapped: true });
+        showBattleTip(tx, r.top, computeBattlePreview(atkCard, findCardInView(v, drag.hoverTargetUid)));
+      } else if (oppMonsters.length === 0 && (oppPlateEl || ev.clientY < window.innerHeight * 0.45) && atkCard) {
+        const lpPos = getElementCenter('.lp-plate.opp', window.innerWidth / 2, 95);
+        drag.hoverTargetUid = null;
+        drag.hoverDirect = true;
+        vfx.setDragArrow({ x1: drag.originX, y1: drag.originY, x2: lpPos.x, y2: lpPos.y, snapped: true });
+        showBattleTip(lpPos.x, lpPos.y + 30, computeBattlePreview(atkCard, null));
+      } else {
+        drag.hoverTargetUid = null;
+        drag.hoverDirect = false;
+        vfx.setDragArrow({ x1: drag.originX, y1: drag.originY, x2: ev.clientX, y2: ev.clientY, snapped: false });
+        if (drag.tipEl) { drag.tipEl.remove(); drag.tipEl = null; }
+      }
+    }
+  });
+
+  window.addEventListener('pointerup', () => {
+    if (!drag.active) return;
+    const wasStarted = drag.started;
+    const kind = drag.kind;
+    const act = drag.action;
+    const slot = drag.hoverSlot;
+    const atkUid = drag.cardUid;
+    const tgtUid = drag.hoverTargetUid;
+    const isDirect = drag.hoverDirect;
+    clearDragVisuals();
+
+    if (!wasStarted) return;
+    drag.suppressClickUntil = Date.now() + 260;
+
+    if (kind === 'hand_play' && slot !== null && act) {
+      dispatchAction({ ...act, slot });
+    } else if (kind === 'attack' && (tgtUid || isDirect)) {
+      if (isDirect) {
+        dispatchAction({ type: 'declare_attack', cardUid: atkUid });
+      } else if (tgtUid) {
+        // Declare attack -> if multiple enemy monsters prompt select_attack_target, auto-resolve the exact dragged target!
+        if (ui.mode !== 'pvp' && ui.localState) {
+          const r1 = applyAction(ui.localState, ui.myPlayer, { type: 'declare_attack', cardUid: atkUid });
+          if (r1.ok && ui.localState.pending?.type === 'select_attack_target') {
+            applyAction(ui.localState, ui.myPlayer, { cardUid: tgtUid });
+          }
+          syncLocalView();
+          if (ui.mode === 'ai') scheduleAiIfNeeded();
+        } else {
+          dispatchAction({ type: 'declare_attack', cardUid: atkUid }).then(() => {
+            if (ui.view?.pending?.type === 'select_attack_target') {
+              dispatchAction({ cardUid: tgtUid });
+            }
+          });
+        }
+      }
+    }
+  });
+}
+
 // ==================== EVENT BINDING ====================
 
 function bindEvents() {
-  document.querySelectorAll('[data-lang]').forEach((el) => {
-    el.onclick = () => setLang(el.dataset.lang);
-  });
-
-  document.querySelectorAll('[data-diff]').forEach((el) => {
-    el.onclick = () => setDifficulty(el.dataset.diff);
-  });
+  document.querySelectorAll('[data-lang]').forEach((el) => { el.onclick = () => setLang(el.dataset.lang); });
+  document.querySelectorAll('[data-diff]').forEach((el) => { el.onclick = () => setDifficulty(el.dataset.diff); });
 
   const cycleLang = document.getElementById('btnCycleLang');
-  if (cycleLang) {
-    cycleLang.onclick = () => {
-      const order = ['zh', 'en', 'ja'];
-      setLang(order[(order.indexOf(ui.lang) + 1) % order.length]);
-    };
-  }
+  if (cycleLang) cycleLang.onclick = () => { const o = ['zh', 'en', 'ja']; setLang(o[(o.indexOf(ui.lang) + 1) % 3]); };
 
   const muteBtn = document.getElementById('btnToggleMute');
-  if (muteBtn) {
-    muteBtn.onclick = () => {
-      sfx.muted = !sfx.muted;
-      render();
-    };
-  }
+  if (muteBtn) muteBtn.onclick = () => { sfx.muted = !sfx.muted; render(); };
 
   const soloBtn = document.getElementById('btnSoloAi');
   if (soloBtn) soloBtn.onclick = startSoloAi;
@@ -1311,12 +1681,7 @@ function bindEvents() {
   if (createBtn) createBtn.onclick = createPvpRoom;
 
   const joinBtn = document.getElementById('btnJoinRoom');
-  if (joinBtn) {
-    joinBtn.onclick = () => {
-      const inp = document.getElementById('roomCodeInput');
-      joinPvpRoom(inp?.value);
-    };
-  }
+  if (joinBtn) joinBtn.onclick = () => joinPvpRoom(document.getElementById('roomCodeInput')?.value);
 
   const guideBtn = document.getElementById('btnOpenGuide') || document.getElementById('btnOpenGuideDuel');
   if (guideBtn) guideBtn.onclick = () => { ui.showGuide = true; render(); };
@@ -1336,6 +1701,7 @@ function bindEvents() {
       ui.view = null;
       ui.roomCode = '';
       ui.selectedCardUid = null;
+      ui.placing = null;
       ui.passPrivacyFor = null;
       render();
     };
@@ -1344,8 +1710,7 @@ function bindEvents() {
   const copyInvite = document.getElementById('btnCopyInvite');
   if (copyInvite) {
     copyInvite.onclick = async () => {
-      const url = `${location.origin}/?room=${ui.roomCode}`;
-      try { await navigator.clipboard.writeText(url); } catch {}
+      try { await navigator.clipboard.writeText(`${location.origin}/?room=${ui.roomCode}`); } catch {}
       showToast(t(ui.lang, 'copied'));
     };
   }
@@ -1368,8 +1733,7 @@ function bindEvents() {
   document.querySelectorAll('[data-place-slot]').forEach((el) => {
     el.onclick = () => {
       if (!ui.placing) return;
-      const slot = Number(el.dataset.placeSlot);
-      const act = { ...ui.placing.action, slot };
+      const act = { ...ui.placing.action, slot: Number(el.dataset.placeSlot) };
       ui.placing = null;
       dispatchAction(act);
     };
@@ -1388,22 +1752,17 @@ function bindEvents() {
         const card = findCardInView(v, act.cardUid);
         const isMonsterPlace = ['normal_summon', 'set_monster', 'special_summon_bls'].includes(act.type);
         const isStPlace = act.type === 'set_st' || (['activate_spell', 'activate_bp_st'].includes(act.type) && myPl.hand.some((c) => c.uid === act.cardUid));
-        if (isMonsterPlace) {
-          const emptyCount = myPl.monsters.filter((m) => m === null).length;
-          if (emptyCount >= 2) {
-            ui.selectedCardUid = null;
-            ui.placing = { action: act, zoneType: 'monster', cardId: card?.cardId };
-            render();
-            return;
-          }
-        } else if (isStPlace) {
-          const emptyCount = myPl.st.filter((s) => s === null).length;
-          if (emptyCount >= 2) {
-            ui.selectedCardUid = null;
-            ui.placing = { action: act, zoneType: 'st', cardId: card?.cardId };
-            render();
-            return;
-          }
+        if (isMonsterPlace && myPl.monsters.filter((m) => m === null).length >= 2) {
+          ui.selectedCardUid = null;
+          ui.placing = { action: act, zoneType: 'monster', cardId: card?.cardId };
+          render();
+          return;
+        }
+        if (isStPlace && myPl.st.filter((s) => s === null).length >= 2) {
+          ui.selectedCardUid = null;
+          ui.placing = { action: act, zoneType: 'st', cardId: card?.cardId };
+          render();
+          return;
         }
       }
       dispatchAction(act);
@@ -1418,8 +1777,49 @@ function bindEvents() {
     el.onmouseenter = () => updateSideInspectorDom(el.dataset.hoverId);
   });
 
+  // Pointer-down drag-to-play on playable Hand Cards!
+  document.querySelectorAll('.hand-card.actionable').forEach((el) => {
+    el.onpointerdown = (ev) => {
+      if (ev.button !== 0 || !ui.view || ui.view.pending) return;
+      const uid = el.dataset.cardUid;
+      const acts = ui.view.legalActions.filter((a) => a.cardUid === uid);
+      const primary = acts.find((a) => a.type === 'normal_summon' || a.type === 'special_summon_bls')
+        || acts.find((a) => a.type === 'activate_spell' || a.type === 'activate_bp_st')
+        || acts.find((a) => a.type === 'set_st');
+      if (!primary) return;
+      const zoneType = ['normal_summon', 'special_summon_bls', 'set_monster'].includes(primary.type) ? 'monster' : 'st';
+      drag.active = true;
+      drag.started = false;
+      drag.kind = 'hand_play';
+      drag.cardUid = uid;
+      drag.cardId = el.dataset.hoverId;
+      drag.action = primary;
+      drag.zoneType = zoneType;
+      drag.startX = ev.clientX;
+      drag.startY = ev.clientY;
+    };
+  });
+
+  // Pointer-down drag-to-attack on ready Battle Phase Monsters!
+  document.querySelectorAll('[data-my-attacker="1"]').forEach((el) => {
+    el.onpointerdown = (ev) => {
+      if (ev.button !== 0 || !ui.view || ui.view.pending) return;
+      const r = el.getBoundingClientRect();
+      drag.active = true;
+      drag.started = false;
+      drag.kind = 'attack';
+      drag.cardUid = el.dataset.cardUid;
+      drag.cardId = el.dataset.hoverId;
+      drag.startX = ev.clientX;
+      drag.startY = ev.clientY;
+      drag.originX = r.left + r.width / 2;
+      drag.originY = r.top + r.height / 2;
+    };
+  });
+
   document.querySelectorAll('[data-card-uid]').forEach((el) => {
     el.onclick = () => {
+      if (Date.now() < drag.suppressClickUntil) return;
       const uid = el.dataset.cardUid;
       const v = ui.view;
       if (!v) return;
@@ -1463,18 +1863,10 @@ function bindEvents() {
   });
 
   const confirmPainful = document.getElementById('btnConfirmPainful');
-  if (confirmPainful) {
-    confirmPainful.onclick = () => {
-      if (ui.painfulPicked.length === 5) dispatchAction({ cardUids: [...ui.painfulPicked] });
-    };
-  }
+  if (confirmPainful) confirmPainful.onclick = () => { if (ui.painfulPicked.length === 5) dispatchAction({ cardUids: [...ui.painfulPicked] }); };
 
   const confirmKycoo = document.getElementById('btnConfirmKycoo');
-  if (confirmKycoo) {
-    confirmKycoo.onclick = () => {
-      if (ui.kycooPicked.length <= 2) dispatchAction({ cardUids: [...ui.kycooPicked] });
-    };
-  }
+  if (confirmKycoo) confirmKycoo.onclick = () => { if (ui.kycooPicked.length <= 2) dispatchAction({ cardUids: [...ui.kycooPicked] }); };
 
   document.querySelectorAll('[data-inspect]').forEach((el) => {
     el.onclick = (ev) => {
@@ -1499,12 +1891,7 @@ function bindEvents() {
     };
   });
 
-  document.querySelectorAll('[data-guide-tab]').forEach((el) => {
-    el.onclick = () => {
-      ui.guideTab = el.dataset.guideTab;
-      render();
-    };
-  });
+  document.querySelectorAll('[data-guide-tab]').forEach((el) => { el.onclick = () => { ui.guideTab = el.dataset.guideTab; render(); }; });
 
   document.querySelectorAll('[data-close-modal]').forEach((el) => {
     el.onclick = () => {
@@ -1520,6 +1907,7 @@ function bindEvents() {
 }
 
 (async function init() {
+  initGlobalDragListeners();
   vfx.mount(document.getElementById('vfx-canvas'));
   await fetchLanInfo();
   render();

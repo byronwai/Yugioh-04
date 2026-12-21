@@ -101,22 +101,25 @@ export function renderAuthenticCard(cardId, lang = 'zh', variant = 'hand', opts 
     </div>`;
   }
 
-  // Hand / Picker Variant (authentic full frame with localized name, attribute, stars, real art, mini text box & stats)
+  // Hand / Picker Variant — Master Duel crisp clean design:
+  // Maximizes real official Konami artwork + crisp localized header + bold legible stats (no 5px unreadable text!)
   if (variant === 'hand') {
+    const stFooter = def.kind !== 'monster'
+      ? (def.kind === 'spell' ? SPELL_SUBTYPES[def.subtype]?.[lang] : TRAP_SUBTYPES[def.subtype]?.[lang])
+      : '';
     return `<div class="ygo-card ygo-hand ${frameCls} ${isFoil ? 'ygo-foil' : ''}">
       <div class="ygo-head">
         <span class="ygo-title">${esc(def.shortName?.[lang] || def.name[lang])}</span>
         <span class="ygo-attr ${attrInfo.cls}">${attrInfo[lang]}</span>
       </div>
-      ${subRowHtml}
+      ${def.kind === 'monster' ? subRowHtml : ''}
       <div class="ygo-art-frame">
         <img src="${getArtUrl(cardId)}" alt="${esc(def.name[lang])}" class="ygo-art-img" draggable="false" />
         ${isFoil ? '<div class="ygo-foil-sheen"></div>' : ''}
       </div>
-      <div class="ygo-textbox">
-        <div class="ygo-desc-mini">${esc(def.text[lang].replace(/\n+/g, ' '))}</div>
-        ${def.kind === 'monster' ? `<div class="ygo-stats"><span>ATK/${atkVal}</span><span>DEF/${defVal}</span></div>` : ''}
-      </div>
+      ${def.kind === 'monster'
+        ? `<div class="ygo-hand-bar"><span class="ygo-atk">${atkVal}</span><span class="ygo-sep">/</span><span class="ygo-def">${defVal}</span></div>`
+        : `<div class="ygo-hand-bar ygo-st-bar">${esc(stFooter)}</div>`}
     </div>`;
   }
 
