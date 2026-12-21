@@ -51,16 +51,16 @@ class DuelVFX {
 
   seedAmbient() {
     this.ambient = [];
-    const count = this.w < 600 ? 28 : 48;
+    const count = this.w < 600 ? 18 : 30;
     for (let i = 0; i < count; i++) {
       this.ambient.push({
         x: Math.random() * this.w,
         y: Math.random() * this.h,
-        r: 0.9 + Math.random() * 2.1,
-        vx: (Math.random() - 0.5) * 0.28,
-        vy: -0.18 - Math.random() * 0.45,
-        alpha: 0.18 + Math.random() * 0.55,
-        gold: Math.random() < 0.42,
+        r: 0.7 + Math.random() * 1.4,
+        vx: (Math.random() - 0.5) * 0.18,
+        vy: -0.12 - Math.random() * 0.28,
+        alpha: 0.08 + Math.random() * 0.24,
+        gold: Math.random() < 0.52,
         phase: Math.random() * Math.PI * 2,
       });
     }
@@ -339,13 +339,13 @@ class DuelVFX {
   }
 
   drawSacredCircle(ctx) {
-    const cx = this.mode === 'duel' && this.w >= 960 ? (this.w + 286) / 2 : this.w / 2;
-    const cy = this.mode === 'duel' ? this.h * 0.46 : this.h * 0.36;
-    const baseR = Math.min(this.w, this.h) * (this.mode === 'duel' ? 0.3 : 0.38);
+    const cx = this.mode === 'duel' && this.w >= 960 ? (this.w + 292) / 2 : this.w / 2;
+    const cy = this.mode === 'duel' ? this.h * 0.46 : this.h * 0.34;
+    const baseR = Math.min(this.w, this.h) * (this.mode === 'duel' ? 0.28 : 0.36);
     const strokeMain = this.turnAccent === 'crimson'
-      ? 'rgba(255, 71, 87, 0.09)'
-      : 'rgba(56, 214, 255, 0.085)';
-    const strokeGold = 'rgba(245, 203, 92, 0.07)';
+      ? 'rgba(218, 92, 104, 0.055)'
+      : 'rgba(130, 178, 224, 0.055)';
+    const strokeGold = 'rgba(214, 178, 96, 0.048)';
 
     ctx.save();
     ctx.translate(cx, cy);
