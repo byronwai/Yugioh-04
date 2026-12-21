@@ -85,6 +85,9 @@ test('2004 Summon Priority: Exiled Force activates CL1 BEFORE opponent Torrentia
 
   // P1 passes (or chains TT) — either way Parshath is destroyed and Exiled Force is in GY
   assert.equal(applyAction(s, 1, { pass: true }).ok, true);
+  while (s.pending && s.pending.type === 'response_window') {
+    applyAction(s, s.pending.player, { pass: true });
+  }
   assert.equal(s.players[1].monsters[0], null);
   assert.ok(s.players[1].gy.some((c) => c.uid === parshath.uid));
   assert.ok(s.players[0].gy.some((c) => c.uid === ef.uid));
