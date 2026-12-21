@@ -1,0 +1,11 @@
+{
+  "name": "Yu-Gi-Oh! 04 Format Duel",
+  "short_name": "YGO 04",
+  "description": "Yu-Gi-Oh! 2004 New Expert Rules 40-Card Mirror Format Mobile Game (ZH/EN/JA)",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0d17",
+  "theme_color": "#14182b",
+  "icons": []
+}

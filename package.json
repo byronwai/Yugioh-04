@@ -1,0 +1,16 @@
+{
+  "name": "yugioh-04-duel",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Yu-Gi-Oh! 04 Format (2004 New Expert Rules) Mobile Web Game & Cloudflare Worker (ZH/EN/JA)",
+  "scripts": {
+    "dev:local": "node server/local-server.mjs",
+    "dev:worker": "npx wrangler dev",
+    "deploy:worker": "npx wrangler deploy",
+    "test": "node tests/engine.test.mjs && node tests/worker.test.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
