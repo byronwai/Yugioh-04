@@ -271,4 +271,91 @@ test('Full AI vs AI stress test across all 3 difficulties (novice/duelist/master
   console.log(`    (24 multi-tier AI duels: P1=${wins0}, P2=${wins1}, Draw=${draws})`);
 });
 
+test('End Phase hand_limit_discard includes validUids and clears cleanly across multiple discards', () => {
+  const s = createDuelState({ firstPlayer: 0 });
+  // Give P0 two extra cards from deck so hand has 8 cards (excess = 2)
+  for (let i = 0; i < 2; i++) {
+    const extra = s.players[0].deck.pop();
+    extra.zone = 'hand';
+    s.players[0].hand.push(extra);
+  }
+  assert.equal(s.players[0].hand.length, 8);
+
+  const endRes = applyAction(s, 0, { type: 'end_turn' });
+  assert.equal(endRes.ok, true);
+  assert.equal(s.pending?.type, 'hand_limit_discard');
+  assert.equal(s.pending.player, 0);
+  assert.equal(s.pending.excess, 2);
+  assert.ok(Array.isArray(s.pending.validUids), 'hand_limit_discard must provide validUids');
+  assert.equal(s.pending.validUids.length, 8);
+
+  // Verify player view exposes validUids too
+  const v1 = getPlayerView(s, 0);
+  assert.deepEqual(v1.pending.validUids, s.players[0].hand.map((c) => c.uid));
+
+  // First discard -> still 7 cards (excess = 1), validUids updated
+  const firstUid = s.players[0].hand[0].uid;
+  const d1 = applyAction(s, 0, { cardUid: firstUid });
+  assert.equal(d1.ok, true);
+  assert.equal(s.players[0].hand.length, 7);
+  assert.equal(s.pending?.type, 'hand_limit_discard');
+  assert.equal(s.pending.excess, 1);
+  assert.equal(s.pending.validUids.length, 7);
+  assert.ok(!s.pending.validUids.includes(firstUid));
+
+  // Second discard -> hand is 6, pending clears, turn advances to Turn 2
+  const secondUid = s.players[0].hand[0].uid;
+  const d2 = applyAction(s, 0, { cardUid: secondUid });
+  assert.equal(d2.ok, true);
+  assert.equal(s.players[0].hand.length, 6);
+  assert.equal(s.pending, null);
+  assert.equal(s.turn, 2);
+  assert.equal(s.turnPlayer, 1);
+});
+
+test('select_discard works for Lightning Vortex and supports cancel for Tribe-Infecting Virus in MP1', () => {
+  const s = createDuelState({ firstPlayer: 0 });
+  // Put an opponent face-up monster on field so Lightning Vortex & TIV are legal
+  const oppM = pullCard(s, 1, 'blade_knight');
+  oppM.zone = 'monster'; oppM.slot = 0; oppM.faceUp = true; oppM.pos = 'ATK';
+  s.players[1].monsters[0] = oppM;
+
+  // Put Tribe-Infecting Virus face-up on P0 field and test cancel during select_discard
+  const tiv = pullCard(s, 0, 'tiv');
+  tiv.zone = 'monster'; tiv.slot = 0; tiv.faceUp = true; tiv.pos = 'ATK';
+  s.players[0].monsters[0] = tiv;
+
+  const tivAct = applyAction(s, 0, { type: 'activate_ignition', cardUid: tiv.uid });
+  assert.equal(tivAct.ok, true);
+  assert.equal(s.pending?.type, 'select_discard');
+  assert.equal(s.pending.purpose, 'tiv');
+  assert.equal(s.pending.validUids.length, s.players[0].hand.length);
+
+  // Cancel TIV discard before paying cost
+  const cancelRes = applyAction(s, 0, { cancel: true });
+  assert.equal(cancelRes.ok, true);
+  assert.equal(s.pending, null);
+
+  // Now activate Lightning Vortex from hand and discard 1 card
+  const lv = pullCard(s, 0, 'lightning_vortex');
+  lv.zone = 'hand';
+  s.players[0].hand.push(lv);
+  const handBefore = s.players[0].hand.length;
+  const lvRes = applyAction(s, 0, { type: 'activate_spell', cardUid: lv.uid, slot: 0 });
+  assert.equal(lvRes.ok, true);
+  assert.equal(s.pending?.type, 'select_discard');
+  assert.equal(s.pending.purpose, 'lightning_vortex');
+  assert.equal(s.pending.validUids.length, handBefore - 1);
+
+  const discUid = s.pending.validUids[0];
+  const discRes = applyAction(s, 0, { cardUid: discUid });
+  assert.equal(discRes.ok, true);
+  assert.ok(s.players[0].gy.some((c) => c.uid === discUid), 'Discarded card must move to GY');
+  // Drain response windows so Lightning Vortex resolves and destroys opp face-up monster
+  while (s.pending && s.pending.type === 'response_window') {
+    applyAction(s, s.pending.player, { pass: true });
+  }
+  assert.equal(s.players[1].monsters[0], null);
+});
+
 console.log(`\nAll ${passed} tests passed!`);

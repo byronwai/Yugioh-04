@@ -38,6 +38,7 @@ const ui = {
   passPrivacyFor: null,
   painfulPicked: [],
   kycooPicked: [],
+  discardPickedUid: null,
   toastMsg: '',
   toastTimer: null,
   lastEventSeq: 0,
@@ -466,6 +467,7 @@ async function dispatchAction(action) {
   ui.placing = null;
   ui.painfulPicked = [];
   ui.kycooPicked = [];
+  ui.discardPickedUid = null;
 
   if (ui.mode === 'pvp') {
     try {
@@ -644,9 +646,11 @@ function renderWithFlip() {
 function render() {
   if (ui.screen !== 'duel') vfx.setContext('menu', 'cyan');
 
-  // Preserve hand scroll even on non-FLIP UI-only renders (like tapping a hand card!)
+  // Preserve hand scroll & modal scroll even on non-FLIP UI-only renders (like tapping a hand/picker card!)
   const prevDock = document.querySelector('.md-hand-dock');
   const savedScroll = prevDock ? prevDock.scrollLeft : 0;
+  const prevModalBody = document.querySelector('.modal-body');
+  const savedModalScroll = prevModalBody ? prevModalBody.scrollTop : 0;
 
   let html = '';
   if (ui.screen === 'menu') html = renderMenu();
@@ -687,6 +691,8 @@ function render() {
   appEl.innerHTML = html;
   const newDock = document.querySelector('.md-hand-dock');
   if (newDock && savedScroll) newDock.scrollLeft = savedScroll;
+  const newModalBody = document.querySelector('.modal-body');
+  if (newModalBody && savedModalScroll) newModalBody.scrollTop = savedModalScroll;
   bindEvents();
 }
 
@@ -1227,17 +1233,15 @@ function renderPendingPrompt(p) {
     </div>`;
   }
 
-  if (['response_window', 'select_tribute', 'select_target_monster', 'select_target_st', 'select_attack_target', 'select_attack_target_replay', 'select_discard', 'hand_limit_discard'].includes(p.type)) {
+  if (['response_window', 'select_tribute', 'select_target_monster', 'select_target_st', 'select_attack_target', 'select_attack_target_replay'].includes(p.type)) {
     let title = '';
     if (p.type === 'response_window') title = t(ui.lang, 'promptResponse', { event: p.timing.toUpperCase() });
     else if (p.type === 'select_tribute') title = t(ui.lang, 'promptTribute', { card: cardName(findCardInView(v, p.cardUid)?.cardId) });
     else if (p.type === 'select_target_monster') title = t(ui.lang, 'promptTargetMonster', { card: cardName(p.sourceCardId) });
     else if (p.type === 'select_target_st') title = t(ui.lang, 'promptTargetST', { card: cardName(p.sourceCardId) });
     else if (p.type === 'select_attack_target' || p.type === 'select_attack_target_replay') title = t(ui.lang, 'promptAttackTarget', { card: cardName(findCardInView(v, p.attackerUid)?.cardId) });
-    else if (p.type === 'select_discard') title = t(ui.lang, 'promptDiscard', { card: cardName(p.sourceCardId) });
-    else if (p.type === 'hand_limit_discard') title = t(ui.lang, 'promptHandLimit');
 
-    const topDock = ['response_window', 'select_tribute', 'select_discard', 'hand_limit_discard'].includes(p.type);
+    const topDock = ['response_window', 'select_tribute'].includes(p.type);
     return `<div class="md-command-bar ${topDock ? 'top-dock' : ''}">
       ${chainStrip}
       <div class="md-command-title">${ICONS.target} ${escapeHtml(title)}</div>
@@ -1248,16 +1252,31 @@ function renderPendingPrompt(p) {
     </div>`;
   }
 
-  // Modal Pickers
+  // Modal Pickers (including mobile-friendly Discard Modal for select_discard & hand_limit_discard!)
   let modalTitle = '';
   let cards = [];
   let allowSkip = false;
+  let cancelAction = '{"pass":true}';
   let pickedList = [];
 
-  if (p.type === 'select_bls_cost') {
+  if (p.type === 'hand_limit_discard') {
+    modalTitle = t(ui.lang, 'promptHandLimit', { n: p.excess || Math.max(1, myPl.hand.length - 6) });
+    cards = myPl.hand;
+    pickedList = ui.discardPickedUid ? [ui.discardPickedUid] : [];
+  } else if (p.type === 'select_discard') {
+    modalTitle = t(ui.lang, 'promptDiscard', { card: cardName(p.sourceCardId) });
+    const validSet = new Set(p.validUids || myPl.hand.map((c) => c.uid));
+    cards = myPl.hand.filter((c) => validSet.has(c.uid));
+    pickedList = ui.discardPickedUid ? [ui.discardPickedUid] : [];
+    if (p.purpose === 'tiv' && !p.summonContext) {
+      allowSkip = true;
+      cancelAction = '{"cancel":true}';
+    }
+  } else if (p.type === 'select_bls_cost') {
     modalTitle = t(ui.lang, 'promptBlsCost', { attr: ATTRIBUTES[p.attr]?.[ui.lang] || p.attr });
     cards = p.validUids.map((u) => myPl.gy.find((c) => c.uid === u)).filter(Boolean);
     allowSkip = true;
+    cancelAction = '{"cancel":true}';
   } else if (p.type === 'select_revive') {
     modalTitle = t(ui.lang, 'promptRevive', { card: cardName(p.sourceCardId) });
     cards = p.validUids.map((u) => myPl.gy.find((c) => c.uid === u)).filter(Boolean);
@@ -1287,11 +1306,16 @@ function renderPendingPrompt(p) {
     allowSkip = true;
   }
 
+  const isDiscardModal = p.type === 'hand_limit_discard' || p.type === 'select_discard';
+  const pickedDiscardCard = isDiscardModal && ui.discardPickedUid
+    ? cards.find((c) => c.uid === ui.discardPickedUid)
+    : null;
+
   return `<div class="modal-backdrop">
     <div class="modal-sheet">
       <div class="modal-header">
         <h3 class="modal-title">${escapeHtml(modalTitle)}</h3>
-        ${allowSkip ? `<button class="btn sm" data-pend='${p.type === 'select_bls_cost' ? '{"cancel":true}' : '{"pass":true}'}'>${t(ui.lang, 'pass')}</button>` : ''}
+        ${allowSkip ? `<button class="btn sm" data-pend='${cancelAction}'>${cancelAction.includes('cancel') ? t(ui.lang, 'cancel') : t(ui.lang, 'pass')}</button>` : ''}
       </div>
       <div class="modal-body">
         <div class="picker-grid">
@@ -1304,6 +1328,11 @@ function renderPendingPrompt(p) {
           }).join('')}
         </div>
       </div>
+      ${pickedDiscardCard ? `<div class="discard-preview-box">
+        <div class="dp-name">${escapeHtml(cardName(pickedDiscardCard.cardId))}</div>
+        <div>${escapeHtml(CARDS[pickedDiscardCard.cardId]?.text?.[ui.lang] || '')}</div>
+      </div>` : ''}
+      ${isDiscardModal ? `<button class="btn danger" id="btnConfirmDiscard" ${!pickedDiscardCard ? 'disabled style="opacity:0.45"' : ''}>${t(ui.lang, 'confirmDiscard')}${pickedDiscardCard ? ` · ${escapeHtml(cardName(pickedDiscardCard.cardId, true))}` : ''}</button>` : ''}
       ${p.type === 'painful_pick5' ? `<button class="btn gold" id="btnConfirmPainful" ${ui.painfulPicked.length !== 5 ? 'disabled style="opacity:0.45"' : ''}>${t(ui.lang, 'confirm')} (${ui.painfulPicked.length}/5)</button>` : ''}
       ${p.type === 'kycoo_banish' ? `<button class="btn gold" id="btnConfirmKycoo">${t(ui.lang, 'confirm')} (${ui.kycooPicked.length}/2)</button>` : ''}
     </div>
@@ -1558,15 +1587,29 @@ function initGlobalDragListeners() {
 
   window.addEventListener('pointermove', (ev) => {
     if (!drag.active) return;
-    const dist = Math.hypot(ev.clientX - drag.startX, ev.clientY - drag.startY);
-    if (!drag.started && dist > 14) {
+    const dx = ev.clientX - drag.startX;
+    const dy = ev.clientY - drag.startY;
+    const dist = Math.hypot(dx, dy);
+
+    if (!drag.started) {
+      // On touchscreens, horizontal swipe in the hand dock MUST scroll the hand cleanly (abort drag!).
+      // Only pull-upward gesture (>24px up, steeper than horizontal) triggers hand drag-to-play on touch!
+      if (drag.kind === 'hand_play' && ev.pointerType === 'touch') {
+        if (Math.abs(dx) > 12 && Math.abs(dx) >= Math.abs(dy)) {
+          clearDragVisuals();
+          return;
+        }
+        if (!(dy < -24 && Math.abs(dy) > Math.abs(dx) * 1.35)) return;
+      } else if (dist <= 14) {
+        return;
+      }
+
       drag.started = true;
       if (drag.kind === 'hand_play') {
         drag.ghostEl = document.createElement('div');
         drag.ghostEl.className = 'drag-ghost';
         drag.ghostEl.innerHTML = renderAuthenticCard(drag.cardId, ui.lang, 'hand');
         document.body.appendChild(drag.ghostEl);
-        // Highlight empty valid slots in that zone
         document.querySelectorAll(`[data-drop-zone="${drag.zoneType}"]`).forEach((slotEl) => {
           if (!slotEl.querySelector('.field-card')) {
             slotEl.classList.add('placeable', 'drag-hl');
@@ -1580,7 +1623,6 @@ function initGlobalDragListeners() {
         });
       }
     }
-    if (!drag.started) return;
 
     if (drag.kind === 'hand_play' && drag.ghostEl) {
       drag.ghostEl.style.left = `${ev.clientX}px`;
@@ -1618,6 +1660,9 @@ function initGlobalDragListeners() {
       }
     }
   });
+
+  window.addEventListener('pointercancel', clearDragVisuals);
+  window.addEventListener('blur', clearDragVisuals);
 
   window.addEventListener('pointerup', () => {
     if (!drag.active) return;
@@ -1780,7 +1825,7 @@ function bindEvents() {
   // Pointer-down drag-to-play on playable Hand Cards!
   document.querySelectorAll('.hand-card.actionable').forEach((el) => {
     el.onpointerdown = (ev) => {
-      if (ev.button !== 0 || !ui.view || ui.view.pending) return;
+      if (!ev.isPrimary || ev.button !== 0 || !ui.view || ui.view.pending) return;
       const uid = el.dataset.cardUid;
       const acts = ui.view.legalActions.filter((a) => a.cardUid === uid);
       const primary = acts.find((a) => a.type === 'normal_summon' || a.type === 'special_summon_bls')
@@ -1803,7 +1848,7 @@ function bindEvents() {
   // Pointer-down drag-to-attack on ready Battle Phase Monsters!
   document.querySelectorAll('[data-my-attacker="1"]').forEach((el) => {
     el.onpointerdown = (ev) => {
-      if (ev.button !== 0 || !ui.view || ui.view.pending) return;
+      if (!ev.isPrimary || ev.button !== 0 || !ui.view || ui.view.pending) return;
       const r = el.getBoundingClientRect();
       drag.active = true;
       drag.started = false;
@@ -1846,7 +1891,10 @@ function bindEvents() {
     el.onclick = () => {
       const uid = el.dataset.pickUid;
       const mode = el.dataset.pickMode;
-      if (mode === 'painful_pick5') {
+      if (mode === 'hand_limit_discard' || mode === 'select_discard') {
+        ui.discardPickedUid = ui.discardPickedUid === uid ? null : uid;
+        render();
+      } else if (mode === 'painful_pick5') {
         const idx = ui.painfulPicked.indexOf(uid);
         if (idx !== -1) ui.painfulPicked.splice(idx, 1);
         else if (ui.painfulPicked.length < 5) ui.painfulPicked.push(uid);
@@ -1859,6 +1907,23 @@ function bindEvents() {
       } else {
         dispatchAction({ cardUid: uid });
       }
+    };
+  });
+
+  const confirmDiscard = document.getElementById('btnConfirmDiscard');
+  if (confirmDiscard) {
+    confirmDiscard.onclick = () => {
+      if (ui.discardPickedUid) dispatchAction({ cardUid: ui.discardPickedUid });
+    };
+  }
+
+  // Forward taps on .md-slot margins to the card inside (wider touch hitbox on mobile!)
+  document.querySelectorAll('.md-slot').forEach((slotEl) => {
+    if (slotEl.dataset.placeSlot !== undefined) return;
+    slotEl.onclick = (ev) => {
+      if (ev.target.closest('[data-card-uid]')) return;
+      const cardEl = slotEl.querySelector('[data-card-uid]');
+      if (cardEl) cardEl.click();
     };
   });
 

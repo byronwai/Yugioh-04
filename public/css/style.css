@@ -43,6 +43,7 @@
 * {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
   user-select: none;
 }
 
@@ -57,6 +58,7 @@ html, body {
   color: var(--bone);
   font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, "Noto Sans TC", "Noto Sans JP", "PingFang TC", "Hiragino Sans", sans-serif;
   overflow: hidden;
+  overscroll-behavior: none;
   touch-action: manipulation;
   -webkit-font-smoothing: antialiased;
 }
@@ -1112,8 +1114,30 @@ html, body {
   overflow-y: visible;
   min-height: 118px;
   scrollbar-width: none;
+  touch-action: pan-x;
+  -webkit-overflow-scrolling: touch;
 }
 .md-hand-dock::-webkit-scrollbar { display: none; }
+
+[data-my-attacker="1"] {
+  touch-action: none;
+}
+
+.discard-preview-box {
+  background: var(--g-10);
+  border: 1px solid var(--g-32);
+  border-left: 3px solid var(--shu-58);
+  border-radius: 2px;
+  padding: 8px 10px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--bone);
+}
+.discard-preview-box .dp-name {
+  font-weight: 900;
+  color: var(--ochre-78);
+  margin-bottom: 2px;
+}
 
 .hand-card {
   position: relative;
@@ -1264,7 +1288,7 @@ html, body {
 }
 .modal-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .modal-title { font-size: 15px; font-weight: 900; color: var(--bone); margin: 0; display: flex; align-items: center; gap: 6px; }
-.modal-body { overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 10px; font-size: 13px; line-height: 1.55; color: var(--bone); }
+.modal-body { overflow-y: auto; overflow-x: hidden; flex: 1; display: flex; flex-direction: column; gap: 10px; font-size: 13px; line-height: 1.55; color: var(--bone); padding: 2px; }
 .modal-body h3 { margin: 6px 0 2px; font-size: 14px; color: var(--shu-72); }
 .modal-body ul { margin: 4px 0; padding-left: 18px; }
 .modal-body li { margin-bottom: 6px; }

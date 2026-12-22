@@ -502,6 +502,7 @@ function enterEndPhase(state) {
       type: 'hand_limit_discard',
       player: tp,
       excess: state.players[tp].hand.length - 6,
+      validUids: state.players[tp].hand.map((c) => c.uid),
     };
     return;
   }
@@ -2174,7 +2175,12 @@ function handlePendingResponse(state, player, action) {
       sendToGY(state, card, 'discard');
       addLog(state, 'hand_discard', { player, cardId: card.cardId });
       if (pl.hand.length > 6) {
-        state.pending = { type: 'hand_limit_discard', player, excess: pl.hand.length - 6 };
+        state.pending = {
+          type: 'hand_limit_discard',
+          player,
+          excess: pl.hand.length - 6,
+          validUids: pl.hand.map((c) => c.uid),
+        };
       } else {
         state.pending = null;
         finishEndPhase(state);
@@ -2338,6 +2344,10 @@ function handlePendingResponse(state, player, action) {
     }
 
     case 'select_discard': {
+      if (action.cancel && pend.purpose === 'tiv' && !pend.summonContext) {
+        state.pending = null;
+        return { ok: true };
+      }
       if (!pend.validUids.includes(action.cardUid)) return { ok: false, error: 'Invalid discard' };
       const dc = pl.hand.find((c) => c.uid === action.cardUid);
       if (dc) {
