@@ -824,7 +824,7 @@ function renderLobby() {
       <div style="font-size:11.5px;color:var(--ochre-78);word-break:break-all;background:var(--g-10);padding:9px;border-radius:2px;border:1px solid var(--g-32)">${escapeHtml(inviteUrl)}</div>
       <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:8px">
         <button class="btn gold" id="btnCopyInvite">${ICONS.copy} ${t(ui.lang, 'copyLink')}</button>
-        <button class="btn" id="btnBackMenu">${t(ui.lang, 'backHome')}</button>
+        <button class="btn" id="btnLobbyBackMenu" data-back-menu="1">${t(ui.lang, 'backHome')}</button>
       </div>
     </div>
   </div>`;
@@ -895,7 +895,7 @@ function renderDuel() {
             <button class="icon-btn" id="btnToggleMute">${sfx.muted ? ICONS.soundOff : ICONS.soundOn}</button>
             <button class="icon-btn" id="btnCycleLang">${ui.lang.toUpperCase()}</button>
             ${v.winner === null ? `<button class="icon-btn" id="btnSurrender" title="${t(ui.lang, 'surrender')}">${ICONS.flag}</button>` : ''}
-            <button class="icon-btn" id="btnBackMenu">${ICONS.close}</button>
+            <button class="icon-btn" id="btnBackMenu" data-back-menu="1" title="${t(ui.lang, 'backHome')}">${ICONS.close}</button>
           </div>
         </div>
 
@@ -1381,7 +1381,7 @@ function renderGameOverOverlay(v) {
       <p class="hero-sub">${t(ui.lang, reasonKey)}</p>
       <div style="display:flex;gap:8px;justify-content:center;margin-top:6px">
         <button class="btn gold" id="btnRematch">${ICONS.refresh} ${t(ui.lang, 'rematch')}</button>
-        <button class="btn" id="btnBackMenu">${t(ui.lang, 'backHome')}</button>
+        <button class="btn" id="btnGameOverBackMenu" data-back-menu="1">${t(ui.lang, 'backHome')}</button>
       </div>
     </div>
   </div>`;
@@ -1782,20 +1782,35 @@ function bindEvents() {
   const logBtn = document.getElementById('btnToggleLog');
   if (logBtn) logBtn.onclick = () => { ui.showLog = !ui.showLog; render(); };
 
-  const backBtn = document.getElementById('btnBackMenu');
-  if (backBtn) {
-    backBtn.onclick = () => {
+  document.querySelectorAll('[data-back-menu]').forEach((el) => {
+    el.onclick = () => {
       stopTimers();
+      clearDragVisuals();
       ui.screen = 'menu';
       ui.localState = null;
       ui.view = null;
       ui.roomCode = '';
+      ui.roomToken = '';
+      ui.roomStatus = null;
       ui.selectedCardUid = null;
       ui.placing = null;
       ui.passPrivacyFor = null;
+      ui.pickerPickedUid = null;
+      ui.pickerPreviewCardId = null;
+      ui.painfulPicked = [];
+      ui.kycooPicked = [];
+      ui.inspectCardId = null;
+      ui.zoneModal = null;
+      ui.showLog = false;
+      ui.aiReveal = null;
+      ui.cutin = null;
+      ui.dmgPop = null;
+      if (location.search.includes('room=')) {
+        try { history.replaceState(null, '', location.pathname); } catch {}
+      }
       render();
     };
-  }
+  });
 
   const copyInvite = document.getElementById('btnCopyInvite');
   if (copyInvite) {
