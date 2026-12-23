@@ -429,10 +429,12 @@ function startTurn(state) {
   pl.normalSummonedThisTurn = false;
   pl.summonedAnyThisTurn = false;
   pl.scapegoatUsedThisTurn = false;
-  for (const m of pl.monsters) {
-    if (m) {
-      m.attackedCount = 0;
-      m.blsExtraAttackAvailable = false;
+  for (let side = 0; side < 2; side++) {
+    for (const m of state.players[side].monsters) {
+      if (m) {
+        m.attackedCount = 0;
+        m.blsExtraAttackAvailable = false;
+      }
     }
   }
   state.phase = 'DP';
@@ -1030,6 +1032,7 @@ function placeMonsterOnField(state, player, card, slot, pos, faceUp, summonKind)
   card.summonedTurn = state.turn;
   card.posChangedTurn = state.turn;
   card.attackedCount = 0;
+  card.blsExtraAttackAvailable = false;
   card.counters = 0;
   if (card.cardId === 'bls' && summonKind === 'special_bls') {
     card.properlySummoned = true;

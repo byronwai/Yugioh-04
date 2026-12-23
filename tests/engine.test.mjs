@@ -358,4 +358,70 @@ test('select_discard works for Lightning Vortex and supports cancel for Tribe-In
   assert.equal(s.players[1].monsters[0], null);
 });
 
+test('Change of Heart steals opponent BLS/monster that attacked last turn and allows full attack + BLS double attack', () => {
+  const s = createDuelState({ firstPlayer: 0 });
+  s.turn = 2;
+  s.turnPlayer = 1;
+  s.phase = 'BP';
+
+  // P1 controls BLS (attacked once on Turn 2, destroyed a monster, leaving blsExtraAttackAvailable=true)
+  const bls = pullCard(s, 1, 'bls');
+  bls.zone = 'monster'; bls.slot = 0; bls.faceUp = true; bls.pos = 'ATK';
+  bls.summonedTurn = 2; bls.attackedCount = 1; bls.blsExtraAttackAvailable = true;
+  s.players[1].monsters[0] = bls;
+
+  // P1 also has a regular monster that attacked on Turn 2 (attackedCount = 1)
+  const bk = pullCard(s, 1, 'blade_knight');
+  bk.zone = 'monster'; bk.slot = 1; bk.faceUp = true; bk.pos = 'ATK';
+  bk.summonedTurn = 2; bk.attackedCount = 1;
+  s.players[1].monsters[1] = bk;
+
+  // Trim P1 hand to <= 6 so end_turn advances straight to Turn 3 (P0's turn)
+  s.players[1].hand = s.players[1].hand.slice(0, 4);
+  const endRes = applyAction(s, 1, { type: 'end_turn' });
+  assert.equal(endRes.ok, true);
+  assert.equal(s.turn, 3);
+  assert.equal(s.turnPlayer, 0);
+
+  // Both opponent monsters must have attack counters reset at Turn 3 start!
+  assert.equal(bls.attackedCount, 0);
+  assert.equal(bls.blsExtraAttackAvailable, false);
+  assert.equal(bk.attackedCount, 0);
+
+  // P0 activates Change of Heart to steal P1's BLS
+  const coh = pullCard(s, 0, 'change_of_heart');
+  coh.zone = 'hand';
+  s.players[0].hand.push(coh);
+  const actCoh = applyAction(s, 0, { type: 'activate_spell', cardUid: coh.uid, slot: 0 });
+  assert.equal(actCoh.ok, true);
+  assert.equal(s.pending?.type, 'select_target_monster');
+  const pickBls = applyAction(s, 0, { cardUid: bls.uid });
+  assert.equal(pickBls.ok, true);
+  while (s.pending && s.pending.type === 'response_window') {
+    applyAction(s, s.pending.player, { pass: true });
+  }
+  assert.equal(bls.controller, 0);
+
+  // Enter Battle Phase -> stolen BLS attacks and destroys P1's Blade Knight -> earns 2nd attack!
+  assert.equal(applyAction(s, 0, { type: 'to_bp' }).ok, true);
+  const atk1 = applyAction(s, 0, { type: 'declare_attack', cardUid: bls.uid });
+  assert.equal(atk1.ok, true);
+  while (s.pending && s.pending.type === 'response_window') {
+    applyAction(s, s.pending.player, { pass: true });
+  }
+  assert.equal(s.players[1].monsters[1], null, 'Blade Knight should be destroyed by battle');
+  assert.equal(bls.attackedCount, 1);
+  assert.equal(bls.blsExtraAttackAvailable, true, 'Stolen BLS must unlock its second attack');
+
+  // Verify stolen BLS can make its 2nd attack directly for 3000 LP!
+  const lpBefore = s.players[1].lp;
+  const atk2 = applyAction(s, 0, { type: 'declare_attack', cardUid: bls.uid });
+  assert.equal(atk2.ok, true, 'Stolen BLS must be able to declare its 2nd attack');
+  while (s.pending && s.pending.type === 'response_window') {
+    applyAction(s, s.pending.player, { pass: true });
+  }
+  assert.equal(s.players[1].lp, lpBefore - 3000);
+  assert.equal(bls.attackedCount, 2);
+});
+
 console.log(`\nAll ${passed} tests passed!`);
