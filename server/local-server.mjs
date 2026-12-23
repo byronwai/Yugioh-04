@@ -189,9 +189,10 @@ function serveStatic(req, res, url) {
     return;
   }
   const ext = path.extname(filePath).toLowerCase();
+  const noCache = ['.html', '.css', '.js', '.mjs'].includes(ext);
   res.writeHead(200, {
     'Content-Type': MIME[ext] || 'application/octet-stream',
-    'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=60',
+    'Cache-Control': noCache ? 'no-cache, no-store, must-revalidate' : 'public, max-age=300',
   });
   fs.createReadStream(filePath).pipe(res);
 }

@@ -881,6 +881,7 @@ function renderDuel() {
 
   const phaseOrder = ['DP', 'SP', 'MP1', 'BP', 'MP2', 'EP'];
   const phaseShort = { DP: 'DP', SP: 'SP', MP1: 'M1', BP: 'BP', MP2: 'M2', EP: 'EP' };
+  const cmdBarHtml = renderFloatingCommandBar();
 
   return `<div class="md-workspace">
     ${renderSideInspector()}
@@ -1048,7 +1049,7 @@ function renderDuel() {
         </div>
       </div>
 
-      ${renderFloatingCommandBar()}
+      ${cmdBarHtml}
       ${v.winner !== null ? renderGameOverOverlay(v) : ''}
     </div>
   </div>`;
@@ -1314,9 +1315,10 @@ function renderPendingPrompt(p) {
   if (!isMultiPicker && pickedSingleCard) {
     pickedList = [pickedSingleCard.uid];
   }
-  const previewCardId = ui.pickerPreviewCardId || pickedSingleCard?.cardId || null;
+  const previewCardId = ui.pickerPreviewCardId || pickedSingleCard?.cardId || cards[0]?.cardId || null;
+  if (previewCardId && CARDS[previewCardId]) ui.hoveredCardId = previewCardId;
 
-  return `<div class="modal-backdrop">
+  return `<div class="modal-backdrop duel-modal">
     <div class="modal-sheet">
       <div class="modal-header">
         <h3 class="modal-title">${escapeHtml(modalTitle)}</h3>
@@ -1416,7 +1418,7 @@ function renderInspectModal(cardId) {
 
 function renderZoneModal() {
   const zm = ui.zoneModal;
-  return `<div class="modal-backdrop" data-close-modal="zone">
+  return `<div class="modal-backdrop duel-modal" data-close-modal="zone">
     <div class="modal-sheet" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 class="modal-title">${escapeHtml(zm.title)} (${zm.cards.length})</h3>
@@ -1425,7 +1427,7 @@ function renderZoneModal() {
       <div class="modal-body">
         ${zm.cards.length === 0 ? `<p style="color:var(--g-68);text-align:center">${t(ui.lang, 'emptyZone')}</p>` : `
           <div class="picker-grid">
-            ${zm.cards.slice().reverse().map((c) => `<div class="picker-item" data-inspect="${c.cardId}">${renderAuthenticCard(c.cardId, ui.lang, 'hand')}</div>`).join('')}
+            ${zm.cards.slice().reverse().map((c) => `<div class="picker-item" data-inspect="${c.cardId}" data-hover-id="${c.cardId}">${renderAuthenticCard(c.cardId, ui.lang, 'hand')}</div>`).join('')}
           </div>
         `}
       </div>
@@ -1949,12 +1951,18 @@ function bindEvents() {
 
   document.querySelectorAll('[data-pick-uid]').forEach((el) => {
     el.onmouseenter = () => {
-      if (el.dataset.pickCardId) updatePickerPreviewDom(el.dataset.pickCardId);
+      if (el.dataset.pickCardId) {
+        updateSideInspectorDom(el.dataset.pickCardId);
+        updatePickerPreviewDom(el.dataset.pickCardId);
+      }
     };
     el.onclick = () => {
       const uid = el.dataset.pickUid;
       const mode = el.dataset.pickMode;
-      if (el.dataset.pickCardId) ui.pickerPreviewCardId = el.dataset.pickCardId;
+      if (el.dataset.pickCardId) {
+        ui.pickerPreviewCardId = el.dataset.pickCardId;
+        ui.hoveredCardId = el.dataset.pickCardId;
+      }
       if (mode === 'painful_pick5') {
         const idx = ui.painfulPicked.indexOf(uid);
         if (idx !== -1) ui.painfulPicked.splice(idx, 1);

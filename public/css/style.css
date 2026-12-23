@@ -635,7 +635,8 @@ html, body {
     padding: 14px 12px;
     gap: 12px;
     overflow-y: auto;
-    z-index: 15;
+    position: relative;
+    z-index: 82;
   }
 }
 
@@ -1327,6 +1328,9 @@ html, body {
 .modal-backdrop.inspect-top { z-index: 88; }
 @media (min-width: 720px) {
   .modal-backdrop { align-items: center; padding: 20px; }
+}
+@media (min-width: 960px) {
+  .modal-backdrop.duel-modal { left: 292px; }
 }
 
 .modal-sheet {
