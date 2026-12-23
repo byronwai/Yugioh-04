@@ -38,7 +38,8 @@ const ui = {
   passPrivacyFor: null,
   painfulPicked: [],
   kycooPicked: [],
-  discardPickedUid: null,
+  pickerPickedUid: null,
+  pickerPreviewCardId: null,
   toastMsg: '',
   toastTimer: null,
   lastEventSeq: 0,
@@ -467,7 +468,8 @@ async function dispatchAction(action) {
   ui.placing = null;
   ui.painfulPicked = [];
   ui.kycooPicked = [];
-  ui.discardPickedUid = null;
+  ui.pickerPickedUid = null;
+  ui.pickerPreviewCardId = null;
 
   if (ui.mode === 'pvp') {
     try {
@@ -1252,22 +1254,22 @@ function renderPendingPrompt(p) {
     </div>`;
   }
 
-  // Modal Pickers (including mobile-friendly Discard Modal for select_discard & hand_limit_discard!)
+  // Modal Pickers (ALL pickers now feature an inline Card Description Preview Panel + Confirm!)
   let modalTitle = '';
   let cards = [];
   let allowSkip = false;
   let cancelAction = '{"pass":true}';
   let pickedList = [];
+  const isMultiPicker = p.type === 'painful_pick5' || p.type === 'kycoo_banish';
+  const isDiscardModal = p.type === 'hand_limit_discard' || p.type === 'select_discard';
 
   if (p.type === 'hand_limit_discard') {
     modalTitle = t(ui.lang, 'promptHandLimit', { n: p.excess || Math.max(1, myPl.hand.length - 6) });
     cards = myPl.hand;
-    pickedList = ui.discardPickedUid ? [ui.discardPickedUid] : [];
   } else if (p.type === 'select_discard') {
     modalTitle = t(ui.lang, 'promptDiscard', { card: cardName(p.sourceCardId) });
     const validSet = new Set(p.validUids || myPl.hand.map((c) => c.uid));
     cards = myPl.hand.filter((c) => validSet.has(c.uid));
-    pickedList = ui.discardPickedUid ? [ui.discardPickedUid] : [];
     if (p.purpose === 'tiv' && !p.summonContext) {
       allowSkip = true;
       cancelAction = '{"cancel":true}';
@@ -1306,10 +1308,13 @@ function renderPendingPrompt(p) {
     allowSkip = true;
   }
 
-  const isDiscardModal = p.type === 'hand_limit_discard' || p.type === 'select_discard';
-  const pickedDiscardCard = isDiscardModal && ui.discardPickedUid
-    ? cards.find((c) => c.uid === ui.discardPickedUid)
+  const pickedSingleCard = !isMultiPicker && ui.pickerPickedUid
+    ? cards.find((c) => c.uid === ui.pickerPickedUid) || null
     : null;
+  if (!isMultiPicker && pickedSingleCard) {
+    pickedList = [pickedSingleCard.uid];
+  }
+  const previewCardId = ui.pickerPreviewCardId || pickedSingleCard?.cardId || null;
 
   return `<div class="modal-backdrop">
     <div class="modal-sheet">
@@ -1321,20 +1326,42 @@ function renderPendingPrompt(p) {
         <div class="picker-grid">
           ${cards.map((c) => {
             const isPicked = pickedList.includes(c.uid);
-            return `<div class="picker-item ${isPicked ? 'picked' : ''}" data-pick-uid="${c.uid}" data-pick-mode="${p.type}" data-hover-id="${c.cardId}">
+            return `<div class="picker-item ${isPicked ? 'picked' : ''}" data-pick-uid="${c.uid}" data-pick-mode="${p.type}" data-pick-card-id="${c.cardId}" data-hover-id="${c.cardId}">
               ${isPicked ? '<div class="picker-check">✓</div>' : ''}
               ${renderAuthenticCard(c.cardId, ui.lang, 'hand')}
             </div>`;
           }).join('')}
         </div>
       </div>
-      ${pickedDiscardCard ? `<div class="discard-preview-box">
-        <div class="dp-name">${escapeHtml(cardName(pickedDiscardCard.cardId))}</div>
-        <div>${escapeHtml(CARDS[pickedDiscardCard.cardId]?.text?.[ui.lang] || '')}</div>
-      </div>` : ''}
-      ${isDiscardModal ? `<button class="btn danger" id="btnConfirmDiscard" ${!pickedDiscardCard ? 'disabled style="opacity:0.45"' : ''}>${t(ui.lang, 'confirmDiscard')}${pickedDiscardCard ? ` · ${escapeHtml(cardName(pickedDiscardCard.cardId, true))}` : ''}</button>` : ''}
+      ${renderPickerPreviewPanel(previewCardId)}
+      ${!isMultiPicker ? `<button class="btn ${isDiscardModal ? 'danger' : 'gold'}" id="btnConfirmPicker" ${!pickedSingleCard ? 'disabled style="opacity:0.45"' : ''}>${isDiscardModal ? t(ui.lang, 'confirmDiscard') : t(ui.lang, 'confirmSelect')}${pickedSingleCard ? ` · ${escapeHtml(cardName(pickedSingleCard.cardId, true))}` : ''}</button>` : ''}
       ${p.type === 'painful_pick5' ? `<button class="btn gold" id="btnConfirmPainful" ${ui.painfulPicked.length !== 5 ? 'disabled style="opacity:0.45"' : ''}>${t(ui.lang, 'confirm')} (${ui.painfulPicked.length}/5)</button>` : ''}
       ${p.type === 'kycoo_banish' ? `<button class="btn gold" id="btnConfirmKycoo">${t(ui.lang, 'confirm')} (${ui.kycooPicked.length}/2)</button>` : ''}
+    </div>
+  </div>`;
+}
+
+function renderPickerPreviewPanel(cardId) {
+  const def = cardId ? CARDS[cardId] : null;
+  if (!def) {
+    return `<div class="picker-preview-panel empty" id="pickerPreviewPanel">${ICONS.search} <span>${escapeHtml(t(ui.lang, 'pickerPreviewHint'))}</span></div>`;
+  }
+  const metaStr = def.kind === 'monster'
+    ? `${ATTRIBUTES[def.attribute]?.[ui.lang]} · ${RACES[def.race]?.[ui.lang]} · Lv${def.level} · ${t(ui.lang, 'atkLabel')} ${def.atk} / ${t(ui.lang, 'defLabel')} ${def.def}`
+    : (def.kind === 'spell' ? SPELL_SUBTYPES[def.subtype]?.[ui.lang] : TRAP_SUBTYPES[def.subtype]?.[ui.lang]);
+
+  return `<div class="picker-preview-panel" id="pickerPreviewPanel">
+    <div class="picker-preview-thumb" data-inspect="${cardId}" title="${escapeHtml(def.name[ui.lang])}">
+      ${renderAuthenticCard(cardId, ui.lang, 'thumb')}
+    </div>
+    <div class="picker-preview-info">
+      <div class="picker-preview-head">
+        <div class="picker-preview-name">${escapeHtml(def.name[ui.lang])}</div>
+        <button class="btn sm" data-inspect="${cardId}" style="padding:3px 6px">${ICONS.search}</button>
+      </div>
+      <div class="picker-preview-meta">${escapeHtml(metaStr)}</div>
+      <div class="picker-preview-text">${escapeHtml(def.text[ui.lang])}</div>
+      <div class="picker-preview-tip"><strong>04 TIP:</strong> ${escapeHtml(def.tip[ui.lang])}</div>
     </div>
   </div>`;
 }
@@ -1363,7 +1390,7 @@ function renderGameOverOverlay(v) {
 function renderInspectModal(cardId) {
   const def = CARDS[cardId];
   if (!def) return '';
-  return `<div class="modal-backdrop center" data-close-modal="inspect">
+  return `<div class="modal-backdrop center inspect-top" data-close-modal="inspect">
     <div class="modal-sheet" style="max-width:580px" onclick="event.stopPropagation()">
       <div class="modal-header">
         <h3 class="modal-title">${escapeHtml(def.name[ui.lang])}</h3>
@@ -1529,6 +1556,24 @@ function updateSideInspectorDom(cardId) {
   const tmp = document.createElement('div');
   tmp.innerHTML = renderSideInspector();
   el.replaceWith(tmp.firstElementChild);
+}
+
+function updatePickerPreviewDom(cardId) {
+  if (!cardId || !CARDS[cardId]) return;
+  ui.pickerPreviewCardId = cardId;
+  const el = document.getElementById('pickerPreviewPanel');
+  if (!el) return;
+  const tmp = document.createElement('div');
+  tmp.innerHTML = renderPickerPreviewPanel(cardId);
+  const nextEl = tmp.firstElementChild;
+  el.replaceWith(nextEl);
+  nextEl.querySelectorAll('[data-inspect]').forEach((btn) => {
+    btn.onclick = (ev) => {
+      ev.stopPropagation();
+      ui.inspectCardId = btn.dataset.inspect;
+      render();
+    };
+  });
 }
 
 // ==================== DRAG-TO-PLAY & DRAG-TO-ATTACK + LIVE BATTLE MATH ====================
@@ -1888,13 +1933,14 @@ function bindEvents() {
   });
 
   document.querySelectorAll('[data-pick-uid]').forEach((el) => {
+    el.onmouseenter = () => {
+      if (el.dataset.pickCardId) updatePickerPreviewDom(el.dataset.pickCardId);
+    };
     el.onclick = () => {
       const uid = el.dataset.pickUid;
       const mode = el.dataset.pickMode;
-      if (mode === 'hand_limit_discard' || mode === 'select_discard') {
-        ui.discardPickedUid = ui.discardPickedUid === uid ? null : uid;
-        render();
-      } else if (mode === 'painful_pick5') {
+      if (el.dataset.pickCardId) ui.pickerPreviewCardId = el.dataset.pickCardId;
+      if (mode === 'painful_pick5') {
         const idx = ui.painfulPicked.indexOf(uid);
         if (idx !== -1) ui.painfulPicked.splice(idx, 1);
         else if (ui.painfulPicked.length < 5) ui.painfulPicked.push(uid);
@@ -1905,15 +1951,16 @@ function bindEvents() {
         else if (ui.kycooPicked.length < 2) ui.kycooPicked.push(uid);
         render();
       } else {
-        dispatchAction({ cardUid: uid });
+        ui.pickerPickedUid = ui.pickerPickedUid === uid ? null : uid;
+        render();
       }
     };
   });
 
-  const confirmDiscard = document.getElementById('btnConfirmDiscard');
-  if (confirmDiscard) {
-    confirmDiscard.onclick = () => {
-      if (ui.discardPickedUid) dispatchAction({ cardUid: ui.discardPickedUid });
+  const confirmPicker = document.getElementById('btnConfirmPicker');
+  if (confirmPicker) {
+    confirmPicker.onclick = () => {
+      if (ui.pickerPickedUid) dispatchAction({ cardUid: ui.pickerPickedUid });
     };
   }
 

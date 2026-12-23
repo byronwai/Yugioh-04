@@ -1123,20 +1123,74 @@ html, body {
   touch-action: none;
 }
 
-.discard-preview-box {
+.picker-preview-panel {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
   background: var(--g-10);
   border: 1px solid var(--g-32);
   border-left: 3px solid var(--shu-58);
   border-radius: 2px;
-  padding: 8px 10px;
-  font-size: 11.5px;
-  line-height: 1.4;
+  padding: 9px 10px;
+  font-size: 12px;
+  line-height: 1.45;
   color: var(--bone);
+  flex-shrink: 0;
 }
-.discard-preview-box .dp-name {
+.picker-preview-panel.empty {
+  align-items: center;
+  justify-content: center;
+  color: var(--g-68);
+  border-left-color: var(--g-32);
+  padding: 10px 12px;
+  font-size: 11.5px;
+  gap: 6px;
+}
+.picker-preview-thumb {
+  width: 50px;
+  aspect-ratio: 59 / 86;
+  border-radius: 2px;
+  overflow: hidden;
+  flex-shrink: 0;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
+}
+.picker-preview-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.picker-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.picker-preview-name {
+  font-size: 13px;
   font-weight: 900;
   color: var(--ochre-78);
-  margin-bottom: 2px;
+  line-height: 1.2;
+}
+.picker-preview-meta {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--g-68);
+}
+.picker-preview-text {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--bone);
+  white-space: pre-line;
+  max-height: 82px;
+  overflow-y: auto;
+}
+.picker-preview-tip {
+  font-size: 10.5px;
+  color: var(--ochre-78);
+  line-height: 1.35;
 }
 
 .hand-card {
@@ -1270,11 +1324,15 @@ html, body {
    ========================================================================== */
 .modal-backdrop { position: fixed; inset: 0; background: oklch(6% 0.008 58 / 0.84); backdrop-filter: blur(6px); z-index: 75; display: flex; align-items: flex-end; justify-content: center; padding: 10px; }
 .modal-backdrop.center { align-items: center; }
+.modal-backdrop.inspect-top { z-index: 88; }
+@media (min-width: 720px) {
+  .modal-backdrop { align-items: center; padding: 20px; }
+}
 
 .modal-sheet {
   width: 100%;
-  max-width: 560px;
-  max-height: 88dvh;
+  max-width: 620px;
+  max-height: 90dvh;
   background: var(--g-15);
   border: 1px solid var(--g-32);
   border-top: 3px solid var(--shu-58);
